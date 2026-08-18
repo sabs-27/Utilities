@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Course Experiment Viewer</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons for UI buttons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Single HTML note rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/highlight.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #212121; /* ChatGPT dark gray background */
+            color: #ececf1; /* ChatGPT light gray text */
+        }
+        
+        .tree-font {
+            font-family: 'JetBrains Mono', monospace;
+            line-height: 1.6;
+        }
+
+        /* Prevent text selection to allow clean clicking */
+        .no-select {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        /* Hide scrollbars completely for a seamless, sleek look */
+        ::-webkit-scrollbar {
+            width: 0px;
+            height: 0px;
+            background: transparent;
+            display: none;
+        }
+        * {
+            scrollbar-width: none; /* Firefox */
+            -ms-overflow-style: none; /* IE and Edge */
+        }
+
+        /* Active Tree Section Transition */
+        .tree-section {
+            transition: all 0.3s ease-in-out;
+            border-left: none;
+            display: none; /* Hide by default */
+        }
+        
+        .tree-section.active {
+            display: block; /* Show only when active */
+            background-color: transparent; /* Blends perfectly with the dark sidebar */
+            border-left: none;
+        }
+
+        /* Adjustable decision-tree body text only. Long lines wrap inside the left panel. */
+        .decision-tree-text {
+            font-size: 16px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        .tree-section.active .section-title {
+            color: #10a37f; /* ChatGPT Green */
+            font-weight: 700;
+        }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #10a37f; /* Green thumb */
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #4d4d4f; /* Dark track */
+            border-radius: 2px;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+
+
+
+        /* ===== HARD LAYOUT RULES: do not depend on Tailwind for the 50:50 split ===== */
+        body {
+            margin: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        body > main#main-split-view {
+            flex: 1 1 0;
+            min-height: 0;
+            width: 100vw !important;
+            max-width: 100vw !important;
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+            grid-template-rows: minmax(0, 1fr) !important;
+            overflow: hidden;
+        }
+        #image-viewer-panel,
+        #decision-tree-panel {
+            width: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            flex: none !important;
+            box-sizing: border-box !important;
+        }
+        #image-viewer-panel {
+            padding: 0 !important;
+            overflow: hidden !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+        #screenshot-view {
+            display: block !important;
+            width: calc(100% - 10px) !important;
+            height: auto !important;
+            max-width: calc(100% - 10px) !important;
+            max-height: calc(100% - 10px) !important;
+            margin: 5px !important;
+            object-fit: contain !important;
+            object-position: center center !important;
+            box-sizing: border-box !important;
+        }
+
+        /* ===== FUSED SINGLE HTML NOTE PANEL ===== */
+        .single-note-panel {
+            background: #000;
+            color: #f4f4f5;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .single-note-header {
+            flex: 0 0 auto;
+            min-height: 42px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 8px;
+            border-bottom: 1px solid #242424;
+            background: rgba(0,0,0,.97);
+            overflow-x: auto;
+            overflow-y: hidden;
+            z-index: 20;
+        }
+        .single-note-header::-webkit-scrollbar { width: 0; height: 0; display: none; }
+        .single-note-title {
+            flex: 1 1 140px;
+            min-width: 110px;
+            overflow: hidden;
+            color: #f5f5f5;
+            font-size: 13px;
+            font-weight: 760;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .highlight-toolbar, .content-layout-toolbar, .note-actions, .note-font-controls {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .highlight-toolbar { padding-right: 7px; border-right: 1px solid #303030; }
+        .content-layout-toolbar { padding-right: 7px; border-right: 1px solid #303030; }
+        .highlight-color-button, .unhighlight-mode-button, .note-tool-button {
+            position: relative;
+            height: 30px;
+            border: 1px solid #3f3f46;
+            border-radius: 7px;
+            background: #18181b;
+            color: #f4f4f5;
+            cursor: pointer;
+        }
+        .highlight-color-button { width: 30px; padding: 5px; }
+        .unhighlight-mode-button { min-width: 67px; padding: 0 7px; font-size: 10px; font-weight: 750; }
+        .note-tool-button { width: 30px; min-width: 30px; padding: 0; font-size: 18px; font-weight: 780; }
+        .highlight-color-button:hover, .unhighlight-mode-button:hover, .note-tool-button:hover { background: #27272a; border-color: #71717a; }
+        .highlight-color-button.active, .unhighlight-mode-button.active {
+            border-color: #fff;
+            box-shadow: 0 0 0 1px #000, 0 0 0 2px #fff;
+        }
+        .highlight-swatch { display: block; width: 100%; height: 100%; border-radius: 4px; }
+        .highlight-mode-close {
+            position: absolute; top: -6px; right: -6px; width: 15px; height: 15px; display: none;
+            place-items: center; border: 1px solid #71717a; border-radius: 999px; background: #09090b;
+            color: #fff; font: 700 10px/1 Arial,sans-serif; pointer-events: none;
+        }
+        .highlight-color-button.active .highlight-mode-close,
+        .unhighlight-mode-button.active .highlight-mode-close { display: grid; }
+        #content-scroll-area {
+            flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+            overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y pinch-zoom;
+            scrollbar-width: thin; scrollbar-color: #52525b #171717;
+        }
+        #content-scroll-area::-webkit-scrollbar { width: 8px; height: 8px; display: block; }
+        #content-scroll-area::-webkit-scrollbar-track { background: #171717; }
+        #content-scroll-area::-webkit-scrollbar-thumb { background: #52525b; border-radius: 8px; border: 2px solid #171717; }
+        #content-zoom-stage { width: 100%; min-width: 0; min-height: 100%; overflow: hidden; }
+        #content-renderer {
+            --content-base-font-size: 18px;
+            --content-horizontal-offset: 0px;
+            position: relative;
+            width: calc(100% - 64px) !important;
+            max-width: calc(100% - 64px) !important;
+            min-width: 0;
+            min-height: 100%;
+            margin: 0 32px !important;
+            padding: 14px 0 70px !important;
+            transform: translateX(var(--content-horizontal-offset));
+            color: #f1f1f1;
+            font-size: var(--content-base-font-size);
+            line-height: 1.55;
+            overflow-wrap: break-word;
+            word-break: normal;
+        }
+        #content-renderer h1,#content-renderer h2,#content-renderer h3,#content-renderer h4,#content-renderer h5,#content-renderer h6 {
+            margin: 0 0 18px;
+            color: #fff;
+            font-weight: 760;
+            line-height: 1.22;
+            letter-spacing: -.02em;
+        }
+        #content-renderer h1 { font-size: 1.62em; }
+        #content-renderer h2 { margin-top: 0; margin-bottom: 13px; font-size: 1.36em; }
+        #content-renderer h3 { margin-top: 18px; font-size: 1.24em; }
+        #content-renderer h4 { margin: 0 0 8px; color: #c9c9cf; font-size: .92em; font-weight: 700; letter-spacing: 0; }
+        .note-offset-anchor { display: none !important; }
+        #content-renderer p { margin: 0 0 14px; }
+        #content-renderer ul,#content-renderer ol { margin: 0 0 18px; padding-left: 2em; }
+        #content-renderer li { display: list-item; margin: 7px 0; }
+        #content-renderer strong { color:#fff; font-weight:750; }
+        #content-renderer a { color:#60a5fa; text-decoration:underline; text-underline-offset:3px; }
+        #content-renderer blockquote { margin:22px 0; padding:4px 0 4px 17px; border-left:4px solid #52525b; color:#d4d4d8; }
+        #content-renderer hr { margin:28px 0; border:0; border-top:1px solid #27272a; }
+        #content-renderer code:not(pre code) { padding:.1em .34em; border:1px solid #444; border-radius:6px; background:#343434; color:#f8f8f2; font-family:Consolas,monospace; font-size:.86em; }
+        #content-renderer .decision-tree-plain {
+            width:100%; margin:0; padding:0; border:0; background:transparent; color:#f1f1f1;
+            font-family:Consolas,"JetBrains Mono",monospace; font-size:.95em; line-height:1.6;
+            white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; overflow-x:hidden; tab-size:4;
+        }
+        #content-renderer img { display:block; width:250px; max-width:100%; height:auto; margin:18px 0 26px; border:1px solid #303030; border-radius:10px; }
+        #content-renderer .table-shell { width:100%; margin:18px 0 28px; overflow-x:hidden; }
+        #content-renderer table { width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; color:#f4f4f5; font-size:.9em; }
+        #content-renderer th,#content-renderer td { padding:11px 9px; border-bottom:1px solid #232323; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+        #content-renderer th { border-bottom-color:#3a3a3a; color:#fff; font-weight:720; }
+        .code-shell { max-width:100%; margin:20px 0 30px; overflow:hidden; border:1px solid #333; border-radius:12px; background:#1e1e1e; box-shadow:0 18px 45px rgba(0,0,0,.28); }
+        .code-toolbar { min-height:43px; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:0 14px 0 17px; border-bottom:1px solid #3a3a3a; background:#252526; color:#c8c8c8; font-family:Consolas,monospace; font-size:13px; }
+        .code-toolbar-left { min-width:0; display:flex; align-items:center; gap:8px; }
+        .vscode-window-dots { display:inline-flex; gap:5px; }
+        .vscode-window-dots span { width:8px; height:8px; display:block; border-radius:999px; }
+        .vscode-window-dots span:nth-child(1){background:#ff5f57}.vscode-window-dots span:nth-child(2){background:#febc2e}.vscode-window-dots span:nth-child(3){background:#28c840}
+        .code-language-label { overflow:hidden; color:#fff; text-overflow:ellipsis; white-space:nowrap; }
+        .code-language-badge { margin-left:6px; padding:1px 5px; border:1px solid #3f3f46; border-radius:999px; color:#9cdcfe; font-size:9px; text-transform:uppercase; }
+        .code-copy-button { padding:5px 7px; border:0; border-radius:5px; background:transparent; color:#d4d4d4; cursor:pointer; }
+        .code-copy-button:hover { background:#3a3a3a; color:#fff; }
+        .code-frame { display:grid; grid-template-columns:auto minmax(0,1fr); background:#1e1e1e; }
+        .code-line-numbers { margin:0; padding:22px 12px 22px 14px; border-right:1px solid #2a2d2e; color:#858585; font-family:Consolas,monospace; font-size:.96em; line-height:1.62; text-align:right; user-select:none; }
+        .code-line-numbers span { display:block; }
+        .code-shell pre { min-width:0; margin:0; overflow-x:hidden; background:#1e1e1e!important; }
+        .code-shell pre code { display:block; min-width:0; width:100%; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; padding:22px 24px!important; background:#1e1e1e!important; color:#d4d4d4; font-family:Consolas,monospace; font-size:.96em; line-height:1.62; tab-size:4; }
+        .code-shell .hljs-comment,.code-shell .hljs-quote{color:#6a9955;font-style:italic}.code-shell .hljs-keyword,.code-shell .hljs-selector-tag,.code-shell .hljs-literal,.code-shell .hljs-type{color:#569cd6}.code-shell .hljs-string,.code-shell .hljs-regexp,.code-shell .hljs-addition,.code-shell .hljs-attribute{color:#ce9178}.code-shell .hljs-number,.code-shell .hljs-symbol,.code-shell .hljs-bullet{color:#b5cea8}.code-shell .hljs-title,.code-shell .hljs-title.class_{color:#dcdcaa}
+        #content-renderer mark[data-highlight-id] { display:inline; margin:0; padding:0; border:0; border-radius:.12em; font:inherit; line-height:inherit; letter-spacing:inherit; word-spacing:inherit; vertical-align:baseline; box-decoration-break:clone; -webkit-box-decoration-break:clone; text-shadow:none; }
+        #content-renderer { user-select:none; -webkit-user-select:none; cursor:default; }
+        #content-renderer mark[data-highlight-color="yellow"]{background:#fde047;color:#111827}#content-renderer mark[data-highlight-color="blue"]{background:#60a5fa;color:#07111f}#content-renderer mark[data-highlight-color="green"]{background:#4ade80;color:#052e16}#content-renderer mark[data-highlight-color="pink"]{background:#f472b6;color:#3b071d}#content-renderer mark[data-highlight-color="orange"]{background:#fb923c;color:#431407}
+        #content-renderer.highlight-color-active { cursor:text; user-select:text; -webkit-user-select:text; }
+        #content-renderer.unhighlight-active mark[data-highlight-id] { cursor:pointer; outline:2px dashed rgba(255,255,255,.9); outline-offset:2px; }
+        .markdown-image-carousel { position:relative; width:100%; margin:20px 0 28px; padding:8px 38px 32px; border:1px solid #303030; border-radius:13px; background:#101010; overflow:hidden; }
+        .markdown-image-carousel-viewport { width:100%; display:flex; align-items:flex-start; gap:10px; overflow-x:auto; overflow-y:hidden; scroll-behavior:smooth; scroll-snap-type:x mandatory; }
+        .markdown-image-carousel-card { flex:0 0 min(72%,260px); scroll-snap-align:start; }
+        .markdown-image-carousel-card img { width:100%!important; height:auto!important; margin:0!important; }
+        .markdown-image-carousel-arrow { position:absolute; top:50%; z-index:2; width:30px; height:44px; display:grid; place-items:center; transform:translateY(-58%); border:1px solid #444; border-radius:9px; background:rgba(25,25,25,.96); color:#fff; font:700 26px/1 Arial,sans-serif; cursor:pointer; }
+        .markdown-image-carousel-arrow.previous{left:4px}.markdown-image-carousel-arrow.next{right:4px}.markdown-image-carousel-status{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);padding:3px 8px;border:1px solid #343434;border-radius:999px;background:#191919;color:#d4d4d8;font-size:10px;font-weight:750}
+        #content-editor-modal { position:fixed; inset:0; z-index:15000; display:grid; place-items:center; padding:18px; background:rgba(0,0,0,.72); backdrop-filter:blur(5px); }
+        #content-editor-modal.hidden { display:none!important; }
+        .editor-dialog { width:min(1120px,calc(100vw - 36px)); height:min(84vh,820px); display:flex; flex-direction:column; overflow:hidden; border:1px solid #3f3f46; border-radius:14px; background:#111; box-shadow:0 24px 70px rgba(0,0,0,.55); }
+        .editor-header,.editor-footer { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-color:#303030; background:#171717; }
+        .editor-header { border-bottom:1px solid #303030; }.editor-footer{border-top:1px solid #303030;}
+        #editor-context-title { color:#fff; font-size:15px; font-weight:800; }
+        .editor-shortcut-hint { color:#a1a1aa; font-size:11px; }
+        #content-editor-textarea { flex:1 1 auto; min-width:0; min-height:0; resize:none; padding:18px; border:0; outline:0; background:#090909; color:#f4f4f5; font:14px/1.55 Consolas,"JetBrains Mono",monospace; }
+        .editor-button { padding:8px 14px; border:1px solid #2563eb; border-radius:8px; background:#2563eb; color:#fff; font-size:13px; font-weight:700; cursor:pointer; }
+        #save-status-toast { position:fixed; left:50%; bottom:92px; z-index:16000; max-width:min(560px,calc(100vw - 32px)); padding:9px 13px; transform:translateX(-50%); border:1px solid #3f3f46; border-radius:9px; background:rgba(24,24,27,.98); color:#f4f4f5; font-size:12px; font-weight:650; pointer-events:none; }
+        #save-status-toast.hidden { display:none!important; }
+        @media (max-width: 900px) {
+            .single-note-title { display:none; }
+            .single-note-header { gap:4px; padding:6px; }
+            .highlight-color-button { width:27px; height:27px; padding:4px; }
+            .unhighlight-mode-button { min-width:58px; height:27px; font-size:9px; }
+            .note-tool-button { width:27px; min-width:27px; height:27px; font-size:16px; }
+            #content-renderer { width:calc(100% - 22px)!important; max-width:calc(100% - 22px)!important; margin:0 11px!important; padding:18px 0 46px!important; }
+        }
+
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col text-slate-200 bg-[#212121]">
+
+    <!-- Initial course setup. Hidden after Load Course; hard refresh shows it again. -->
+    <div id="setup-overlay" class="fixed inset-0 z-[9999] bg-[#212121] flex items-start justify-start p-6">
+        <div class="w-full max-w-2xl bg-[#171717] border border-[#343541] rounded-lg shadow-2xl p-5">
+            <h1 class="text-lg font-bold text-[#ececf1] flex items-center gap-2 mb-1">
+                <i class="ph ph-tree-structure text-[#10a37f] text-xl"></i>
+                Load Course
+            </h1>
+
+            <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*" class="hidden">
+            <button id="choose-folder-button" type="button" class="w-full text-left px-4 py-3 bg-[#2f2f33] hover:bg-[#3b3b41] border border-[#343541] rounded-md transition-colors text-sm text-[#ececf1] focus:outline-none">
+                <span class="font-semibold text-[#10a37f]">1.</span> Choose screenshots folder
+            </button>
+            <div id="folder-status" class="text-xs text-[#8e8ea0] mt-2 mb-4">No folder selected</div>
+
+            <label for="decision-tree-input" class="block text-sm font-semibold text-[#ececf1] mb-2">2. Paste decision tree</label>
+            <textarea id="decision-tree-input" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" class="tree-font w-full h-72 resize-none bg-[#212121] text-[#c5c5d2] border border-[#343541] rounded-md p-3 text-[12px] leading-relaxed focus:outline-none focus:border-[#10a37f]" placeholder="Main heading
+________________________________________
+Batch 1: 0:00–0:30
+Batch title
+0:00
+  │
+  ▼
+Decision tree content"></textarea>
+
+            <div id="setup-error" class="hidden mt-3 text-sm text-red-400"></div>
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                <button id="save-course-button" type="button" class="w-full bg-[#2f2f33] hover:bg-[#3b3b41] border border-[#10a37f] text-[#ececf1] rounded-md py-3 text-sm font-semibold transition-colors focus:outline-none">
+                    Save Course HTML
+                </button>
+                <button id="load-course-button" type="button" class="w-full bg-[#10a37f] hover:bg-[#0e906f] text-white rounded-md py-3 text-sm font-semibold transition-colors focus:outline-none">
+                    Load Course
+                </button>
+            </div>
+            <div id="save-status" class="hidden mt-3 text-xs text-[#10a37f]"></div>
+        </div>
+    </div>
+
+    <!-- Main Split View Container -->
+    <main id="main-split-view" class="flex flex-1 overflow-hidden h-[calc(100vh-80px)]">
+        <!-- Left Panel: 50% Image Viewer -->
+        <section id="image-viewer-panel" class="w-[50%] h-full bg-[#212121] border-r border-[#343541] flex flex-col items-center justify-center relative cursor-pointer no-select overflow-hidden">
+            
+            <!-- Image Display -->
+            <img id="screenshot-view" src="" alt="Screenshot Loading..." 
+                 class="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-opacity duration-200 border border-[#343541]"
+                 onerror="this.src='https://placehold.co/1280x720/212121/ececf1?text=Screenshot+Not+Found'; this.onerror=null;">
+                 
+            <div id="loading-indicator" class="absolute inset-0 flex items-center justify-center bg-[#212121]/50 hidden">
+                <i class="ph ph-spinner animate-spin text-4xl text-[#10a37f]"></i>
+            </div>
+        </section>
+        
+        <!-- Right Panel: 50% Single HTML Notes -->
+        <aside id="decision-tree-panel" class="w-[50%] h-full single-note-panel overflow-hidden flex flex-col z-10 relative">
+            <header class="single-note-header">
+                <div id="course-header-title" class="single-note-title"></div>
+                <div id="highlight-toolbar" class="highlight-toolbar" aria-label="Text highlighter">
+                    <button class="highlight-color-button" type="button" data-highlight-mode="yellow"><span class="highlight-swatch" style="background:#fde047"></span><span class="highlight-mode-close">×</span></button>
+                    <button class="highlight-color-button" type="button" data-highlight-mode="blue"><span class="highlight-swatch" style="background:#60a5fa"></span><span class="highlight-mode-close">×</span></button>
+                    <button class="highlight-color-button" type="button" data-highlight-mode="green"><span class="highlight-swatch" style="background:#4ade80"></span><span class="highlight-mode-close">×</span></button>
+                    <button class="highlight-color-button" type="button" data-highlight-mode="pink"><span class="highlight-swatch" style="background:#f472b6"></span><span class="highlight-mode-close">×</span></button>
+                    <button class="highlight-color-button" type="button" data-highlight-mode="orange"><span class="highlight-swatch" style="background:#fb923c"></span><span class="highlight-mode-close">×</span></button>
+                    <button id="unhighlight-mode-button" class="unhighlight-mode-button" type="button" data-highlight-mode="unhighlight">Unhighlight<span class="highlight-mode-close">×</span></button>
+                </div>
+                <div class="content-layout-toolbar" aria-label="Move note left or right">
+                    <button id="content-shift-left-button" class="note-tool-button" type="button">←</button>
+                    <button id="content-shift-right-button" class="note-tool-button" type="button">→</button>
+                </div>
+                <div class="note-actions">
+                    <button id="open-editor-button" class="note-tool-button" type="button">✎</button>
+                    <div class="note-font-controls">
+                        <button id="decrease-tree-font" class="note-tool-button" type="button">−</button>
+                        <button id="increase-tree-font" class="note-tool-button" type="button">+</button>
+                    </div>
+                </div>
+            </header>
+            <div id="content-scroll-area">
+                <div id="content-zoom-stage">
+                    <main id="content-renderer"></main>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+
+    <section id="content-editor-modal" class="hidden" aria-label="Batch note editor">
+        <div class="editor-dialog">
+            <header class="editor-header">
+                <div>
+                    <div id="editor-context-title">Edit batch note</div>
+                    <div id="editor-document-size" class="editor-shortcut-hint">0 characters</div>
+                </div>
+            </header>
+            <textarea id="content-editor-textarea" spellcheck="false" wrap="soft" autocomplete="off" autocapitalize="off" placeholder="Paste Markdown or notes here..."></textarea>
+            <footer class="editor-footer">
+                <button id="editor-save-button" class="editor-button" type="button">Save &amp; Close</button>
+            </footer>
+        </div>
+    </section>
+    <div id="save-status-toast" class="hidden" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Navigation Bar -->
+    <footer class="h-[80px] bg-[#171717] border-t border-[#343541] flex items-center px-6 gap-6 z-20">
+        
+        <!-- Playback Controls -->
+        <div class="flex items-center gap-3">
+            <button onclick="prevStep()" class="p-2 hover:bg-[#2f2f33] rounded-full transition-colors text-[#ececf1] hover:text-[#10a37f] focus:outline-none">
+                <i class="ph-fill ph-skip-back text-xl"></i>
+            </button>
+            <button id="play-btn" onclick="togglePlay()" class="p-3 bg-[#10a37f] hover:bg-[#0e906f] text-white rounded-full transition-colors shadow-md focus:outline-none">
+                <i class="ph-fill ph-play text-xl" id="play-icon"></i>
+            </button>
+            <button onclick="nextStep()" class="p-2 hover:bg-[#2f2f33] rounded-full transition-colors text-[#ececf1] hover:text-[#10a37f] focus:outline-none">
+                <i class="ph-fill ph-skip-forward text-xl"></i>
+            </button>
+        </div>
+
+        <!-- Progress Slider -->
+        <div class="flex-1 flex items-center gap-4">
+            <!-- FIXED: Added ID to this span -->
+            <span id="bottom-time-display" class="text-sm font-medium text-[#8e8ea0] w-12 text-right">0:00</span>
+            <input type="range" id="timeline-slider" min="0" max="0" value="0" step="1">
+            <span id="end-time-display" class="text-sm font-medium text-[#8e8ea0] w-12">0:00</span>
+        </div>
+        
+        <!-- Step info with Dropdown -->
+        <div class="relative">
+            <button onclick="toggleBatchDropdown()" class="text-sm font-medium text-[#8e8ea0] bg-[#2f2f33] hover:bg-[#3b3b41] transition-colors px-3 py-1.5 rounded-md border border-[#343541] flex items-center gap-2 shadow-sm cursor-pointer focus:outline-none">
+                <div>Step: <span id="step-display" class="text-[#ececf1] font-semibold">1</span> <span id="step-total-display" class="opacity-50">/ 0</span></div>
+                <i class="ph ph-caret-up text-[#10a37f]"></i>
+            </button>
+            
+            <!-- Dropdown Menu -->
+            <div id="batch-dropdown" class="absolute bottom-full right-0 mb-2 w-80 max-h-96 overflow-y-auto bg-[#171717] border border-[#343541] rounded-lg shadow-2xl hidden z-50 flex-col custom-scrollbar">
+                <!-- Dropdown items injected via JS -->
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        let parsedSections = [];
+        let screenshots = [];
+        let selectedImageEntries = [];
+        let selectedDirectoryHandle = null;
+        let selectedFolderName = '';
+        let currentStepIndex = 0;
+        let playInterval = null;
+        let activeSectionId = null;
+        let mainHeading = '';
+        let batchNoteStates = {};
+        let activeBatchStateKey = '';
+        let noteHorizontalOffset = 0;
+        let currentCourseFileHandle = null;
+        let courseAutosaveTimer = 0;
+        let courseWriteQueue = Promise.resolve();
+        let courseHandleRestorePromise = null;
+        let writePermissionPrimePromise = Promise.resolve(false);
+        let physicalSavePending = false;
+        let writePermissionPromptAttemptedThisVisit = false;
+        let writePermissionGrantedThisVisit = false;
+        let editorSaveGeneration = 0;
+        const COURSE_HANDLE_DB = 'youtube-single-notes-fusion-handles-v1';
+        const COURSE_HANDLE_STORE = 'course-handles';
+        const COURSE_STATE_CACHE_PREFIX = 'youtube-single-notes-fusion-state-v1';
+        let activeHighlightMode = '';
+        let pendingSelectionOffsets = null;
+        let selectionCaptureTimer = 0;
+        let noteEditorMode = 'batch';
+        let noteEditorOriginalValue = '';
+        const allowedHighlightColors = new Set(['yellow', 'blue', 'green', 'pink', 'orange']);
+
+        const embeddedCourseElement = document.getElementById('saved-course-data');
+        let embeddedCourseData = null;
+        if (embeddedCourseElement) {
+            try {
+                embeddedCourseData = JSON.parse(embeddedCourseElement.textContent || '{}');
+            } catch (error) {
+                console.error('Could not read saved course data.', error);
+            }
+        }
+
+
+        function courseStateCacheKey(){
+            let locationKey='course';
+            try{
+                locationKey=decodeURIComponent(String(location.href||location.pathname||'course').split('#')[0].split('?')[0]);
+            }catch(_){
+                locationKey=String(location.pathname||'course');
+            }
+            return `${COURSE_STATE_CACHE_PREFIX}::${locationKey}`;
+        }
+
+        function readCourseStateCache(){
+            try{
+                const raw=localStorage.getItem(courseStateCacheKey());
+                if(!raw)return null;
+                const parsed=JSON.parse(raw);
+                return parsed&&typeof parsed==='object'?parsed:null;
+            }catch(error){
+                console.warn('Could not read local course recovery state.',error);
+                return null;
+            }
+        }
+
+        function writeCourseStateCache(data){
+            if(!data||typeof data!=='object')return;
+            try{
+                localStorage.setItem(courseStateCacheKey(),JSON.stringify(data));
+            }catch(error){
+                console.warn('Could not cache course recovery state.',error);
+            }
+        }
+
+        function sameSavedImageManifest(left,right){
+            if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length)return false;
+            for(let i=0;i<left.length;i++){
+                const a=left[i]||{},b=right[i]||{};
+                if(String(a.name||'')!==String(b.name||''))return false;
+                if(Number(a.time||0)!==Number(b.time||0))return false;
+            }
+            return true;
+        }
+
+        function canRecoverCachedCourse(cached,embedded){
+            if(!cached||!embedded)return false;
+            if(!cached.decisionTree||!Array.isArray(cached.images))return false;
+            if(String(cached.title||'')!==String(embedded.title||''))return false;
+            if(!sameSavedImageManifest(cached.images,embedded.images))return false;
+            return Number(cached.updatedAt||0)>=Number(embedded.updatedAt||0);
+        }
+
+        const recoveredCourseData=readCourseStateCache();
+        if(canRecoverCachedCourse(recoveredCourseData,embeddedCourseData)){
+            embeddedCourseData=recoveredCourseData;
+        }
+
+        // Restore the previously-authorized course file/folder handle immediately.
+        // This gives it time to be ready before the first highlight/edit gesture.
+        if(embeddedCourseData){
+            courseHandleRestorePromise = restoreRememberedCourseHandle().catch(()=>null);
+        }
+
+        const treeContainer = document.getElementById('tree-container'); // legacy parser container may be absent
+        const batchDropdown = document.getElementById('batch-dropdown');
+        const slider = document.getElementById('timeline-slider');
+        const imageView = document.getElementById('screenshot-view');
+        const stepDisplay = document.getElementById('step-display');
+        const stepTotalDisplay = document.getElementById('step-total-display');
+        const bottomTimeDisplay = document.getElementById('bottom-time-display');
+        const endTimeDisplay = document.getElementById('end-time-display');
+        const setupOverlay = document.getElementById('setup-overlay');
+        const folderInput = document.getElementById('folder-input');
+        const chooseFolderButton = document.getElementById('choose-folder-button');
+        const folderStatus = document.getElementById('folder-status');
+        const notesInput = document.getElementById('decision-tree-input');
+        const saveCourseButton = document.getElementById('save-course-button');
+        const loadCourseButton = document.getElementById('load-course-button');
+        const saveStatus = document.getElementById('save-status');
+        const setupError = document.getElementById('setup-error');
+        const decreaseTreeFontButton = document.getElementById('decrease-tree-font');
+        const increaseTreeFontButton = document.getElementById('increase-tree-font');
+        const decisionTreePanel = document.getElementById('decision-tree-panel');
+        const imageViewerPanel = document.getElementById('image-viewer-panel');
+        const mainSplitView = document.querySelector('main');
+        const treeVerticalScroll = document.getElementById('content-scroll-area');
+        const courseHeaderTitle = document.getElementById('course-header-title');
+        const noteRenderer = document.getElementById('content-renderer');
+        const noteEditorModal = document.getElementById('content-editor-modal');
+        const noteTextarea = document.getElementById('content-editor-textarea');
+        const noteEditorSaveButton = document.getElementById('editor-save-button');
+        const noteOpenEditorButton = document.getElementById('open-editor-button');
+        const noteEditorContextTitle = document.getElementById('editor-context-title');
+        const noteDocumentSize = document.getElementById('editor-document-size');
+        const noteToast = document.getElementById('save-status-toast');
+        const noteShiftLeftButton = document.getElementById('content-shift-left-button');
+        const noteShiftRightButton = document.getElementById('content-shift-right-button');
+        const highlightButtons = [...document.querySelectorAll('[data-highlight-mode]')];
+        const MIN_NOTE_FONT_SIZE = 8;
+        const MAX_NOTE_FONT_SIZE = 34;
+        const DEFAULT_NOTE_FONT_STEPS_FROM_MIN = 17;
+        const DEFAULT_NOTE_FONT_SIZE = MIN_NOTE_FONT_SIZE + DEFAULT_NOTE_FONT_STEPS_FROM_MIN;
+        let decisionTreeFontSize = DEFAULT_NOTE_FONT_SIZE;
+        let decisionTreeOnRight = true;
+
+        function swapViewerPanels() {
+            pausePlay();
+            decisionTreeOnRight = !decisionTreeOnRight;
+
+            if (decisionTreeOnRight) {
+                imageViewerPanel.style.order = '1';
+                decisionTreePanel.style.order = '2';
+                imageViewerPanel.style.borderRight = '1px solid #343541';
+                decisionTreePanel.style.borderRight = 'none';
+            } else {
+                decisionTreePanel.style.order = '1';
+                imageViewerPanel.style.order = '2';
+                decisionTreePanel.style.borderRight = '1px solid #343541';
+                imageViewerPanel.style.borderRight = 'none';
+            }
+        }
+
+        function handlePanelSwapShortcut(event) {
+            const pressedX = event.code === 'KeyX' ||
+                event.key === 'x' ||
+                event.key === 'X' ||
+                event.keyCode === 88;
+
+            if (!event.ctrlKey || !event.altKey || !pressedX) return;
+            if (!setupOverlay.classList.contains('hidden')) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            if (typeof event.stopImmediatePropagation === 'function') {
+                event.stopImmediatePropagation();
+            }
+            swapViewerPanels();
+        }
+
+        window.addEventListener('keydown', handlePanelSwapShortcut, true);
+
+
+        function applyDecisionTreeFontSize() {
+            if (noteRenderer) noteRenderer.style.setProperty('--content-base-font-size', decisionTreeFontSize + 'px');
+            document.querySelectorAll('.decision-tree-text').forEach(element => {
+                element.style.fontSize = decisionTreeFontSize + 'px';
+            });
+        }
+
+        decreaseTreeFontButton.addEventListener('click', event => {
+            event.stopPropagation();
+            decisionTreeFontSize = Math.max(MIN_NOTE_FONT_SIZE, decisionTreeFontSize - 1);
+            applyDecisionTreeFontSize();
+            scheduleCourseAutosave();
+        });
+
+        increaseTreeFontButton.addEventListener('click', event => {
+            event.stopPropagation();
+            decisionTreeFontSize = Math.min(MAX_NOTE_FONT_SIZE, decisionTreeFontSize + 1);
+            applyDecisionTreeFontSize();
+            scheduleCourseAutosave();
+        });
+
+        decreaseTreeFontButton.addEventListener('contextmenu', event => event.stopPropagation());
+        increaseTreeFontButton.addEventListener('contextmenu', event => event.stopPropagation());
+
+        function viewerInteractionIsBlocked(event) {
+            if (!setupOverlay.classList.contains('hidden')) return true;
+            if (noteEditorModal && !noteEditorModal.classList.contains('hidden')) return true;
+            if (event.target && event.target.closest && event.target.closest('button, input, textarea, select, option, a, [contenteditable="true"], .markdown-image-carousel-arrow')) return true;
+            return false;
+        }
+
+        function hasActiveTextSelection() {
+            try {
+                const selection = window.getSelection();
+                return Boolean(selection && !selection.isCollapsed && String(selection).length);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        // Viewer navigation works from BOTH halves. Left click = forward, right click = backward.
+        // Text selection/highlighting and actual controls are intentionally excluded.
+        mainSplitView.addEventListener('click', event => {
+            if (viewerInteractionIsBlocked(event)) return;
+
+            // While a highlighter/unhighlight mode is active, the notes half stays
+            // dedicated to text interaction. The screenshot half remains a navigation
+            // surface so the user can keep the highlighter on while moving forward.
+            const clickedScreenshotSide = imageViewerPanel && imageViewerPanel.contains(event.target);
+            if (activeHighlightMode && !clickedScreenshotSide) return;
+
+            try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+            pausePlay();
+            nextStep();
+        });
+
+        mainSplitView.addEventListener('contextmenu', event => {
+            if (viewerInteractionIsBlocked(event)) return;
+
+            // Same rule for backward navigation: with highlighting active, right-click
+            // navigates only from the screenshot half and does not disturb note selection.
+            const clickedScreenshotSide = imageViewerPanel && imageViewerPanel.contains(event.target);
+            if (activeHighlightMode && !clickedScreenshotSide) return;
+
+            event.preventDefault();
+            try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+            pausePlay();
+            prevStep();
+        });
+
+        // Wheel over the screenshot side scrolls the active note.
+        // The note panel and the open chapter dropdown keep their own native scrolling.
+        document.addEventListener('wheel', event => {
+            if (event.ctrlKey || !setupOverlay.classList.contains('hidden')) return;
+            const interactiveTarget = event.target.closest('input, textarea, select');
+            if (interactiveTarget) return;
+            if (batchDropdown && batchDropdown.contains(event.target)) return;
+            if (decisionTreePanel && decisionTreePanel.contains(event.target)) return;
+            event.preventDefault();
+            let verticalDelta = event.deltaY;
+            if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) verticalDelta *= 20;
+            else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) verticalDelta *= treeVerticalScroll.clientHeight;
+            treeVerticalScroll.scrollTop += verticalDelta;
+        }, { passive: false });
+
+        // Prevent dropdown wheel gestures from bubbling into the viewer wheel router.
+        batchDropdown.addEventListener('wheel', event => {
+            event.stopPropagation();
+        }, { passive: true });
+
+
+        function escapeHtml(text) {
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function cleanDisplayLine(line) {
+            return String(line || '')
+                .trim()
+                .replace(/^#{1,6}\s*/, '')
+                .replace(/^`+|`+$/g, '')
+                .trim();
+        }
+
+        function isSeparatorLine(line) {
+            return /^\s*[_\-*=]{3,}\s*$/.test(String(line || ''));
+        }
+
+        function isFenceLine(line) {
+            return /^\s*```/.test(String(line || ''));
+        }
+
+        function parseClock(value) {
+            const parts = String(value || '').trim().split(':').map(Number);
+            if (parts.some(Number.isNaN)) return null;
+            if (parts.length === 2) return parts[0] * 60 + parts[1];
+            if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+            return null;
+        }
+
+        function formatClock(totalSeconds) {
+            const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+            const hours = Math.floor(safe / 3600);
+            const minutes = Math.floor((safe % 3600) / 60);
+            const seconds = safe % 60;
+            if (hours > 0) {
+                return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            }
+            return `${minutes}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function parseBatchHeader(line) {
+            const marker = String(line || '').match(/^\s*(?:#{1,6}\s*)?Batch\s+(\d+)\s*:\s*(.*)$/i);
+            if (!marker) return null;
+
+            const remainder = marker[2].replace(/`/g, '').trim();
+            const range = remainder.match(/(\d+(?::\d{2}){1,2})\s*[-–—]\s*(\d+(?::\d{2}){1,2})/);
+
+            return {
+                batchNumber: Number(marker[1]),
+                rawLine: cleanDisplayLine(line),
+                startTime: range ? parseClock(range[1]) : null,
+                endTime: range ? parseClock(range[2]) : null,
+                startLabel: range ? range[1] : '',
+                endLabel: range ? range[2] : ''
+            };
+        }
+
+        function firstTimestampFromLines(lines) {
+            for (const line of lines) {
+                const match = String(line).trim().match(/^(\d+(?::\d{2}){1,2})\s*$/);
+                if (match) return parseClock(match[1]);
+            }
+            return null;
+        }
+
+        function parseDecisionTree(rawText) {
+            const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
+            const batchIndexes = [];
+
+            let parserFenceChar = '';
+            lines.forEach((line, index) => {
+                const trimmed = String(line || '').trim();
+                const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+                if (fenceMatch) {
+                    const char = fenceMatch[1][0];
+                    if (!parserFenceChar) parserFenceChar = char;
+                    else if (parserFenceChar === char) parserFenceChar = '';
+                    return;
+                }
+                if (parserFenceChar) return;
+                const header = parseBatchHeader(line);
+                if (header) batchIndexes.push({ index, header });
+            });
+
+            if (!batchIndexes.length) {
+                throw new Error('No batch lines were found. Use lines beginning with Batch 1:, Batch 2:, and so on.');
+            }
+
+            const firstBatchIndex = batchIndexes[0].index;
+            mainHeading = '';
+            for (let i = 0; i < firstBatchIndex; i++) {
+                const line = lines[i];
+                if (!line.trim() || isSeparatorLine(line) || isFenceLine(line)) continue;
+                mainHeading = cleanDisplayLine(line);
+                break;
+            }
+
+            const sections = batchIndexes.map((entry, sectionIndex) => {
+                const nextBatchIndex = sectionIndex + 1 < batchIndexes.length
+                    ? batchIndexes[sectionIndex + 1].index
+                    : lines.length;
+
+                const bodyLines = lines.slice(entry.index + 1, nextBatchIndex);
+                let title = '';
+                let titleIndex = -1;
+
+                for (let i = 0; i < bodyLines.length; i++) {
+                    const line = bodyLines[i];
+                    if (!line.trim() || isSeparatorLine(line) || isFenceLine(line)) continue;
+                    title = cleanDisplayLine(line);
+                    titleIndex = i;
+                    break;
+                }
+
+                const rawNoteLines = bodyLines.slice(titleIndex + 1);
+                const contentLines = rawNoteLines
+                    .filter(line => !isFenceLine(line) && !isSeparatorLine(line));
+
+                let startTime = entry.header.startTime;
+                if (startTime === null) startTime = firstTimestampFromLines(contentLines);
+
+                return {
+                    id: `tree-section-${sectionIndex}`,
+                    index: sectionIndex,
+                    batchNumber: entry.header.batchNumber,
+                    startTime,
+                    endTime: entry.header.endTime,
+                    title: title || `Batch ${entry.header.batchNumber}`,
+                    content: contentLines.join('\n').trim(),
+                    noteMarkdown: rawNoteLines.join('\n').trim(),
+                    rawHeader: entry.header.rawLine
+                };
+            });
+
+            sections.forEach((section, index) => {
+                if (section.startTime === null) {
+                    section.startTime = index === 0 ? 0 : sections[index - 1].endTime;
+                }
+                if (section.endTime === null) {
+                    const nextStart = index + 1 < sections.length ? sections[index + 1].startTime : null;
+                    section.endTime = nextStart !== null ? nextStart : Number.POSITIVE_INFINITY;
+                }
+                section.timeLabel = Number.isFinite(section.endTime)
+                    ? `${formatClock(section.startTime)} to ${formatClock(section.endTime)}`
+                    : `${formatClock(section.startTime)} onward`;
+            });
+
+            return sections;
+        }
+
+        function extractTimestampFromFilename(filename) {
+            const name = String(filename || '').replace(/\.[^.]+$/, '');
+            let match = name.match(/(\d+)h(\d+)m(\d+)s/i);
+            if (match) return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+
+            match = name.match(/(\d+)m(\d+)s/i);
+            if (match) return Number(match[1]) * 60 + Number(match[2]);
+
+            match = name.match(/(\d+)h(\d+)m/i);
+            if (match) return Number(match[1]) * 3600 + Number(match[2]) * 60;
+
+            match = name.match(/(?:^|[^0-9])(\d+):(\d{2}):(\d{2})(?:[^0-9]|$)/);
+            if (match) return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+
+            match = name.match(/(?:^|[^0-9])(\d+):(\d{2})(?:[^0-9]|$)/);
+            if (match) return Number(match[1]) * 60 + Number(match[2]);
+
+            return null;
+        }
+
+        function isImageFile(file) {
+            return Boolean(file && (
+                String(file.type || '').startsWith('image/') ||
+                /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name || '')
+            ));
+        }
+
+        function naturalCompare(a, b) {
+            return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+        }
+
+        function normalizeRelativePath(path, fallbackName) {
+            const clean = String(path || fallbackName || '')
+                .replace(/\\/g, '/')
+                .replace(/^\/+/, '');
+            const parts = clean.split('/').filter(Boolean);
+            return parts.join('/') || String(fallbackName || '');
+        }
+
+        function browserRelativeUrl(path) {
+            return normalizeRelativePath(path)
+                .split('/')
+                .map(part => encodeURIComponent(part))
+                .join('/');
+        }
+
+        function entriesFromFolderInput(fileList) {
+            return Array.from(fileList || [])
+                .filter(isImageFile)
+                .map(file => {
+                    const rawPath = file.webkitRelativePath || file.name;
+                    const parts = String(rawPath).replace(/\\/g, '/').split('/').filter(Boolean);
+                    const relativePath = parts.length > 1 ? parts.slice(1).join('/') : file.name;
+                    return { file, name: file.name, path: relativePath };
+                });
+        }
+
+        async function collectImagesFromDirectory(directoryHandle, prefix = '') {
+            const entries = [];
+            for await (const [name, handle] of directoryHandle.entries()) {
+                const relativePath = prefix ? `${prefix}/${name}` : name;
+                if (handle.kind === 'file') {
+                    const file = await handle.getFile();
+                    if (isImageFile(file)) entries.push({ file, name: file.name, path: relativePath });
+                } else if (handle.kind === 'directory') {
+                    const nested = await collectImagesFromDirectory(handle, relativePath);
+                    entries.push(...nested);
+                }
+            }
+            return entries;
+        }
+
+        function revokeCurrentObjectUrls() {
+            screenshots.forEach(item => {
+                if (item.objectUrl && item.url) URL.revokeObjectURL(item.url);
+            });
+        }
+
+        function prepareScreenshots(entries) {
+            revokeCurrentObjectUrls();
+
+            const normalizedEntries = Array.from(entries || [])
+                .map(entry => entry && entry.file ? entry : { file: entry, name: entry && entry.name, path: entry && entry.webkitRelativePath })
+                .filter(entry => entry.file && isImageFile(entry.file));
+
+            const withTimes = normalizedEntries.map((entry, originalIndex) => ({
+                file: entry.file,
+                name: entry.name || entry.file.name,
+                path: normalizeRelativePath(entry.path, entry.file.name),
+                originalIndex,
+                time: extractTimestampFromFilename(entry.name || entry.file.name)
+            }));
+
+            withTimes.sort((a, b) => {
+                const aHasTime = a.time !== null;
+                const bHasTime = b.time !== null;
+                if (aHasTime && bHasTime && a.time !== b.time) return a.time - b.time;
+                if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
+                return naturalCompare(a.path, b.path);
+            });
+
+            let lastKnown = -3;
+            screenshots = withTimes.map((item, index) => {
+                let time = item.time;
+                if (time === null) time = Math.max(lastKnown + 3, index * 3);
+                lastKnown = time;
+                return {
+                    name: item.name,
+                    path: item.path,
+                    time,
+                    url: URL.createObjectURL(item.file),
+                    objectUrl: true
+                };
+            });
+
+            return screenshots;
+        }
+
+        function prepareScreenshotsFromManifest(manifest) {
+            revokeCurrentObjectUrls();
+            screenshots = Array.from(manifest || []).map((item, index) => ({
+                name: String(item.name || String(item.path || '').split('/').pop() || `Screenshot ${index + 1}`),
+                path: normalizeRelativePath(item.path, item.name),
+                time: Number.isFinite(Number(item.time)) ? Number(item.time) : index * 3,
+                url: browserRelativeUrl(item.path || item.name),
+                objectUrl: false
+            }));
+            screenshots.sort((a, b) => a.time - b.time || naturalCompare(a.path, b.path));
+            return screenshots;
+        }
+
+        function renderSections() {
+            batchDropdown.innerHTML = '';
+            parsedSections.forEach(section => {
+                ensureBatchNoteState(section);
+                const dropBtn = document.createElement('button');
+                dropBtn.className = 'text-left px-4 py-3 hover:bg-[#2a2b32] text-sm text-[#ececf1] transition-colors border-b border-[#343541]/50 last:border-0 flex flex-col gap-1 focus:outline-none';
+                dropBtn.addEventListener('click', () => {
+                    jumpToTime(section.startTime);
+                    toggleBatchDropdown();
+                });
+                const timeSpan = document.createElement('span');
+                timeSpan.className = 'text-xs text-[#10a37f] font-semibold';
+                timeSpan.textContent = section.timeLabel;
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'font-medium line-clamp-2';
+                titleSpan.textContent = `Batch ${section.batchNumber}: ${section.title}`;
+                dropBtn.appendChild(timeSpan);
+                dropBtn.appendChild(titleSpan);
+                batchDropdown.appendChild(dropBtn);
+            });
+        }
+
+        function findActiveSection(currentSeconds) {
+            const exact = parsedSections.find(section =>
+                currentSeconds >= section.startTime && currentSeconds < section.endTime
+            );
+            if (exact) return exact;
+
+            let previous = parsedSections[0] || null;
+            for (const section of parsedSections) {
+                if (section.startTime <= currentSeconds) previous = section;
+                else break;
+            }
+            return previous;
+        }
+
+        function highlightActiveTree(currentSeconds) {
+            const activeSection = findActiveSection(currentSeconds);
+            if (!activeSection) return;
+            if (activeSectionId === activeSection.id) return;
+            activeSectionId = activeSection.id;
+            activeBatchStateKey = getBatchStateKey(activeSection);
+            renderActiveBatchNote(activeSection);
+            if (treeVerticalScroll) treeVerticalScroll.scrollTop = 0;
+        }
+
+        function updateView(index) {
+            if (!screenshots.length) return;
+
+            currentStepIndex = Math.max(0, Math.min(index, screenshots.length - 1));
+            const screenshot = screenshots[currentStepIndex];
+
+            slider.value = currentStepIndex;
+            imageView.src = screenshot.url;
+            imageView.alt = screenshot.name;
+            bottomTimeDisplay.textContent = formatClock(screenshot.time);
+            stepDisplay.textContent = currentStepIndex + 1;
+            stepTotalDisplay.textContent = `/ ${screenshots.length}`;
+            highlightActiveTree(screenshot.time);
+        }
+
+        function nearestScreenshotIndex(seconds) {
+            if (!screenshots.length) return 0;
+            let bestIndex = 0;
+            let bestDistance = Math.abs(screenshots[0].time - seconds);
+            for (let i = 1; i < screenshots.length; i++) {
+                const distance = Math.abs(screenshots[i].time - seconds);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+            return bestIndex;
+        }
+
+        function nextStep() {
+            if (currentStepIndex < screenshots.length - 1) updateView(currentStepIndex + 1);
+            else pausePlay();
+        }
+
+        function prevStep() {
+            if (currentStepIndex > 0) updateView(currentStepIndex - 1);
+        }
+
+        function jumpToTime(seconds) {
+            updateView(nearestScreenshotIndex(seconds));
+        }
+
+        function toggleBatchDropdown() {
+            batchDropdown.classList.toggle('hidden');
+            batchDropdown.classList.toggle('flex');
+        }
+
+        async function copyToClipboard(event, sectionIndex) {
+            event.stopPropagation();
+            const section = parsedSections[sectionIndex];
+            if (!section) return;
+
+            const fullContent = `${section.rawHeader}\n${section.title}\n${section.content}`;
+            try {
+                await navigator.clipboard.writeText(fullContent);
+            } catch (_) {
+                const textarea = document.createElement('textarea');
+                textarea.value = fullContent;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                textarea.remove();
+            }
+
+            const icon = event.currentTarget.querySelector('i');
+            const originalClass = icon.className;
+            icon.className = 'ph ph-check text-lg text-[#10a37f]';
+            setTimeout(() => { icon.className = originalClass; }, 1500);
+        }
+
+        function togglePlay() {
+            const icon = document.getElementById('play-icon');
+            if (playInterval) {
+                pausePlay();
+                return;
+            }
+
+            playInterval = setInterval(nextStep, 1500);
+            icon.classList.replace('ph-play', 'ph-pause');
+            document.getElementById('play-btn').classList.replace('bg-[#10a37f]', 'bg-[#c53030]');
+        }
+
+        function pausePlay() {
+            if (!playInterval) return;
+            clearInterval(playInterval);
+            playInterval = null;
+            document.getElementById('play-icon').classList.replace('ph-pause', 'ph-play');
+            document.getElementById('play-btn').classList.replace('bg-[#c53030]', 'bg-[#10a37f]');
+        }
+
+        function showSetupError(message) {
+            setupError.textContent = message;
+            setupError.classList.remove('hidden');
+        }
+
+        function updateFolderStatus() {
+            const count = selectedImageEntries.length;
+            const folderLabel = selectedFolderName ? ` · ${selectedFolderName}` : '';
+            folderStatus.textContent = count
+                ? `${count} screenshot${count === 1 ? '' : 's'} selected${folderLabel}${selectedDirectoryHandle ? ' · write access enabled' : ''}`
+                : 'No image files found in that folder';
+            folderStatus.classList.toggle('text-[#10a37f]', count > 0);
+        }
+
+        function folderNameFromFileInput(fileList) {
+            const first = Array.from(fileList || []).find(file => file && file.webkitRelativePath);
+            if (!first) return '';
+            return String(first.webkitRelativePath).replace(/\\/g, '/').split('/').filter(Boolean)[0] || '';
+        }
+
+        function htmlFilenameFromFolderName(folderName) {
+            let base = String(folderName || '').trim();
+            if (!base) base = mainHeading || 'Saved Course';
+            // Keep the folder name visually intact while removing only characters Windows forbids in file names.
+            base = base.replace(/[<>:"/\\|?*]/g, ' ').replace(/[. ]+$/g, '').trim();
+            if (!base) base = 'Saved Course';
+            return `${base}.html`;
+        }
+
+        chooseFolderButton.addEventListener('click', async () => {
+            setupError.classList.add('hidden');
+            saveStatus.classList.add('hidden');
+
+            if ('showDirectoryPicker' in window) {
+                try {
+                    selectedDirectoryHandle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'youtube-notes-screenshot-folder', startIn: 'desktop' });
+                    selectedFolderName = selectedDirectoryHandle.name || '';
+                    selectedImageEntries = await collectImagesFromDirectory(selectedDirectoryHandle);
+                    updateFolderStatus();
+                    return;
+                } catch (error) {
+                    if (error && error.name === 'AbortError') return;
+                    console.warn('Directory picker unavailable; using folder upload fallback.', error);
+                }
+            }
+
+            selectedDirectoryHandle = null;
+            selectedFolderName = '';
+            folderInput.click();
+        });
+
+        folderInput.addEventListener('change', () => {
+            selectedDirectoryHandle = null;
+            selectedFolderName = folderNameFromFileInput(folderInput.files);
+            selectedImageEntries = entriesFromFolderInput(folderInput.files);
+            updateFolderStatus();
+        });
+
+        function initializeCourse(rawDecisionTree, imageSource, sourceType = 'files') {
+            if (!String(rawDecisionTree || '').trim()) {
+                throw new Error('Paste the decision tree before loading.');
+            }
+
+            if (sourceType === 'manifest') prepareScreenshotsFromManifest(imageSource);
+            else prepareScreenshots(imageSource);
+
+            if (!screenshots.length) {
+                throw new Error('No supported image files were found in the selected folder.');
+            }
+
+            parsedSections = parseDecisionTree(rawDecisionTree);
+            renderSections();
+            applyDecisionTreeFontSize();
+
+            updateCourseFilenameHeader();
+            slider.min = 0;
+            slider.max = Math.max(0, screenshots.length - 1);
+            slider.value = 0;
+            endTimeDisplay.textContent = formatClock(screenshots[screenshots.length - 1].time);
+            stepTotalDisplay.textContent = `/ ${screenshots.length}`;
+            activeSectionId = null;
+            currentStepIndex = 0;
+            updateView(0);
+            setupOverlay.classList.add('hidden');
+        }
+
+        function slugifyHeading(value) {
+            const slug = String(value || 'saved-course')
+                .normalize('NFKD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 80);
+            return slug || 'saved-course';
+        }
+
+        function resetCloneForSavedCourse(clone) {
+            const setup = clone.querySelector('#setup-overlay');
+            if (setup) setup.classList.add('hidden');
+
+            const tree = clone.querySelector('#tree-container');
+            if (tree) tree.innerHTML = '';
+            const note = clone.querySelector('#content-renderer');
+            if (note) { note.innerHTML = ''; note.classList.remove('highlight-color-active', 'unhighlight-active'); }
+            const editor = clone.querySelector('#content-editor-modal');
+            if (editor) editor.classList.add('hidden');
+            const editorText = clone.querySelector('#content-editor-textarea');
+            if (editorText) { editorText.textContent = ''; editorText.value = ''; }
+            const toast = clone.querySelector('#save-status-toast');
+            if (toast) { toast.classList.add('hidden'); toast.textContent = ''; }
+            clone.querySelectorAll('[data-highlight-mode]').forEach(button => { button.classList.remove('active'); button.setAttribute('aria-pressed','false'); });
+            const dropdown = clone.querySelector('#batch-dropdown');
+            if (dropdown) dropdown.innerHTML = '';
+            const image = clone.querySelector('#screenshot-view');
+            if (image) image.setAttribute('src', '');
+            const sliderClone = clone.querySelector('#timeline-slider');
+            if (sliderClone) {
+                sliderClone.setAttribute('min', '0');
+                sliderClone.setAttribute('max', '0');
+                sliderClone.setAttribute('value', '0');
+            }
+            const stepClone = clone.querySelector('#step-display');
+            if (stepClone) stepClone.textContent = '1';
+            const totalClone = clone.querySelector('#step-total-display');
+            if (totalClone) totalClone.textContent = '/ 0';
+            const currentTimeClone = clone.querySelector('#bottom-time-display');
+            if (currentTimeClone) currentTimeClone.textContent = '0:00';
+            const endTimeClone = clone.querySelector('#end-time-display');
+            if (endTimeClone) endTimeClone.textContent = '0:00';
+            const statusClone = clone.querySelector('#save-status');
+            if (statusClone) {
+                statusClone.classList.add('hidden');
+                statusClone.textContent = '';
+            }
+            const errorClone = clone.querySelector('#setup-error');
+            if (errorClone) {
+                errorClone.classList.add('hidden');
+                errorClone.textContent = '';
+            }
+            const existingData = clone.querySelector('#saved-course-data');
+            if (existingData) existingData.remove();
+        }
+
+        function buildSavedCourseHtml(courseData) {
+            const clone = document.documentElement.cloneNode(true);
+            resetCloneForSavedCourse(clone);
+
+            const savedHeaderTitle = clone.querySelector('#course-header-title');
+            if (savedHeaderTitle) savedHeaderTitle.textContent = '';
+            const savedDocumentTitle = clone.querySelector('title');
+            if (savedDocumentTitle) savedDocumentTitle.textContent = 'Course';
+
+            const dataScript = document.createElement('script');
+            dataScript.id = 'saved-course-data';
+            dataScript.type = 'application/json';
+            dataScript.textContent = JSON.stringify(courseData).replace(/</g, '\\u003c');
+
+            const bodyScripts = clone.querySelectorAll('body > script');
+            const applicationScript = bodyScripts[bodyScripts.length - 1];
+            if (applicationScript) applicationScript.parentNode.insertBefore(dataScript, applicationScript);
+            else clone.querySelector('body').appendChild(dataScript);
+
+            return '<!DOCTYPE html>\n' + clone.outerHTML;
+        }
+
+        function downloadHtmlFallback(html, filename) {
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        async function saveHtmlIntoSelectedFolder(html, filename) {
+            if (!selectedDirectoryHandle) return null;
+
+            let permission = 'granted';
+            if (selectedDirectoryHandle.queryPermission) {
+                permission = await selectedDirectoryHandle.queryPermission({ mode: 'readwrite' });
+            }
+            if (permission !== 'granted' && selectedDirectoryHandle.requestPermission) {
+                permission = await selectedDirectoryHandle.requestPermission({ mode: 'readwrite' });
+            }
+            if (permission !== 'granted') return null;
+
+            const fileHandle = await selectedDirectoryHandle.getFileHandle(filename, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(new Blob([html], { type: 'text/html;charset=utf-8' }));
+            await writable.close();
+            return fileHandle;
+        }
+
+        saveCourseButton.addEventListener('click', async () => {
+            setupError.classList.add('hidden');
+            saveStatus.classList.add('hidden');
+            saveCourseButton.disabled = true;
+            saveCourseButton.classList.add('opacity-60');
+
+            try {
+                if (!selectedImageEntries.length) {
+                    throw new Error('Choose the screenshots folder first.');
+                }
+                if (!notesInput.value.trim()) {
+                    throw new Error('Paste the decision tree before saving.');
+                }
+
+                parsedSections = parseDecisionTree(notesInput.value);
+                prepareScreenshots(selectedImageEntries);
+                if (!screenshots.length) {
+                    throw new Error('No supported image files were found in the selected folder.');
+                }
+
+                const filename = htmlFilenameFromFolderName(selectedFolderName);
+                const courseData = {
+                    version: 5,
+                    title: mainHeading || '',
+                    folderName: selectedFolderName || '',
+                    decisionTree: notesInput.value,
+                    fontSize: decisionTreeFontSize,
+                    batchNotes: buildBatchNotesSnapshot(),
+                    images: screenshots.map(item => ({
+                        name: item.name,
+                        path: item.path,
+                        time: item.time
+                    }))
+                };
+                const html = buildSavedCourseHtml(courseData);
+                const savedHandle = await saveHtmlIntoSelectedFolder(html, filename);
+
+                if (savedHandle) {
+                    currentCourseFileHandle = savedHandle;
+                    embeddedCourseData = courseData;
+                    await rememberCourseFileHandle(savedHandle, filename);
+                    updateCourseFilenameHeader();
+                    saveStatus.textContent = `Saved ${filename} in the selected screenshots folder.`;
+                } else {
+                    downloadHtmlFallback(html, filename);
+                    saveStatus.textContent = `Downloaded ${filename}. Move it into the selected screenshots folder.`;
+                }
+                saveStatus.classList.remove('hidden');
+            } catch (error) {
+                showSetupError(error.message || String(error));
+            } finally {
+                saveCourseButton.disabled = false;
+                saveCourseButton.classList.remove('opacity-60');
+            }
+        });
+
+        loadCourseButton.addEventListener('click', () => {
+            setupError.classList.add('hidden');
+            try {
+                if (!selectedImageEntries.length) {
+                    throw new Error('Choose the screenshots folder first.');
+                }
+                initializeCourse(notesInput.value, selectedImageEntries, 'files');
+            } catch (error) {
+                showSetupError(error.message || String(error));
+            }
+        });
+
+
+        // ===== Single HTML batch-note engine =====
+        function getBatchStateKey(section) {
+            return section ? `batch-${section.batchNumber}` : '';
+        }
+
+        function ensureBatchNoteState(section) {
+            const key = getBatchStateKey(section);
+            if (!key) return null;
+            const existing = batchNoteStates[key];
+            if (!existing || typeof existing !== 'object') {
+                batchNoteStates[key] = {
+                    markdown: String(section.noteMarkdown ?? section.content ?? ''),
+                    highlights: []
+                };
+            } else {
+                existing.markdown = String(existing.markdown ?? section.noteMarkdown ?? section.content ?? '');
+                existing.highlights = Array.isArray(existing.highlights) ? existing.highlights : [];
+            }
+            return batchNoteStates[key];
+        }
+
+        function currentBatchSection() {
+            return parsedSections.find(section => section.id === activeSectionId) || findActiveSection(screenshots[currentStepIndex]?.time || 0);
+        }
+
+        function currentBatchNoteState() {
+            const section = currentBatchSection();
+            return section ? ensureBatchNoteState(section) : null;
+        }
+
+        function buildBatchNotesSnapshot() {
+            const snapshot = {};
+            parsedSections.forEach(section => {
+                const state = ensureBatchNoteState(section);
+                snapshot[getBatchStateKey(section)] = {
+                    markdown: String(state?.markdown || ''),
+                    highlights: Array.isArray(state?.highlights) ? state.highlights.map(item => ({...item})) : []
+                };
+            });
+            return snapshot;
+        }
+
+        function normalizeImageSource(value) {
+            let v = String(value || '').trim();
+            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1).trim();
+            if (/^[a-zA-Z]:\\/.test(v)) return encodeURI('file:///' + v.replace(/\\/g, '/'));
+            return v;
+        }
+
+        function normalizeImageShortcuts(markdown) {
+            const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+            let fenceChar = '';
+            return lines.map(line => {
+                const trimmed = line.trim();
+                const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+                if (fenceMatch) {
+                    const char = fenceMatch[1][0];
+                    if (!fenceChar) fenceChar = char;
+                    else if (fenceChar === char) fenceChar = '';
+                    return line;
+                }
+                if (fenceChar) return line;
+                const shortcut = trimmed.match(/^!!\s*(.+)$/);
+                if (!shortcut) return line;
+                const src = normalizeImageSource(shortcut[1]);
+                return src ? `![Image](${src})` : line;
+            }).join('\n');
+        }
+
+        function looksLikeDecisionTree(source) {
+            const text = String(source || '');
+            if (/```|~~~/.test(text)) return false;
+            const connectorChars = (text.match(/[│├└─┬┼┤┐┘┌┴]/g) || []).length;
+            return connectorChars >= 4 && text.split('\n').length >= 3;
+        }
+
+        function fallbackInline(text) {
+            let html = escapeHtml(text);
+            html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
+            html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+            html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+            html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+            return html;
+        }
+
+        function fallbackMarkdown(source) {
+            const lines = String(source || '').split('\n');
+            const out = [];
+            let paragraph = [], inFence = false, fenceChar = '', language = '', code = [], listType = '';
+            const flushParagraph = () => { if (paragraph.length) { out.push('<p>' + paragraph.map(fallbackInline).join('<br>') + '</p>'); paragraph = []; } };
+            const closeList = () => { if (listType) { out.push(`</${listType}>`); listType = ''; } };
+            for (const line of lines) {
+                const fence = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+                if (fence) {
+                    flushParagraph(); closeList();
+                    if (!inFence) { inFence = true; fenceChar = fence[1][0]; language = fence[2].trim(); code = []; }
+                    else if (fence[1][0] === fenceChar) { out.push(`<pre><code class="language-${escapeHtml(language || 'text')}">${escapeHtml(code.join('\n'))}</code></pre>`); inFence=false; fenceChar=''; language=''; code=[]; }
+                    continue;
+                }
+                if (inFence) { code.push(line); continue; }
+                if (!line.trim()) { flushParagraph(); closeList(); continue; }
+                const heading = line.match(/^(#{1,6})\s+(.+)$/);
+                if (heading) { flushParagraph(); closeList(); out.push(`<h${heading[1].length}>${fallbackInline(heading[2])}</h${heading[1].length}>`); continue; }
+                if (/^\s*---+\s*$/.test(line)) { flushParagraph(); closeList(); out.push('<hr>'); continue; }
+                const quote = line.match(/^\s*>\s?(.*)$/);
+                if (quote) { flushParagraph(); closeList(); out.push(`<blockquote>${fallbackInline(quote[1])}</blockquote>`); continue; }
+                const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+                const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+                if (unordered || ordered) {
+                    flushParagraph(); const wanted = unordered ? 'ul' : 'ol';
+                    if (listType !== wanted) { closeList(); listType = wanted; out.push(`<${wanted}>`); }
+                    out.push(`<li>${fallbackInline((unordered || ordered)[1])}</li>`); continue;
+                }
+                paragraph.push(line);
+            }
+            flushParagraph(); closeList();
+            if (inFence) out.push(`<pre><code class="language-${escapeHtml(language || 'text')}">${escapeHtml(code.join('\n'))}</code></pre>`);
+            return out.join('\n');
+        }
+
+        function markdownToHtml(source) {
+            const normalized = normalizeImageShortcuts(source);
+            if (looksLikeDecisionTree(normalized)) return `<pre class="decision-tree-plain">${escapeHtml(normalized)}</pre>`;
+            if (window.marked && typeof window.marked.parse === 'function') {
+                try { window.marked.setOptions({ gfm: true, breaks: true }); return window.marked.parse(normalized); }
+                catch (error) { console.warn('Marked failed, using fallback parser.', error); }
+            }
+            return fallbackMarkdown(normalized);
+        }
+
+        function wrapTables() {
+            noteRenderer.querySelectorAll('table').forEach(table => {
+                if (table.parentElement?.classList.contains('table-shell')) return;
+                const shell = document.createElement('div'); shell.className = 'table-shell';
+                table.parentNode.insertBefore(shell, table); shell.appendChild(table);
+            });
+        }
+
+        function decorateCodeBlocks() {
+            noteRenderer.querySelectorAll('pre > code').forEach(code => {
+                const pre = code.parentElement;
+                if (!pre || pre.closest('.code-shell')) return;
+                if (window.hljs) { try { window.hljs.highlightElement(code); } catch (_) {} }
+                const rawCode = code.textContent || '';
+                const languageClass = [...code.classList].find(c => c.startsWith('language-')) || '';
+                const language = languageClass.replace('language-', '') || 'code';
+                const shell = document.createElement('div'); shell.className = 'code-shell';
+                const toolbar = document.createElement('div'); toolbar.className = 'code-toolbar';
+                toolbar.innerHTML = `<div class="code-toolbar-left"><span class="vscode-window-dots"><span></span><span></span><span></span></span><span class="code-language-label">${escapeHtml(language)}<span class="code-language-badge">${escapeHtml(language)}</span></span></div><button class="code-copy-button" type="button">Copy</button>`;
+                const frame = document.createElement('div'); frame.className = 'code-frame';
+                const lineNumbers = document.createElement('div'); lineNumbers.className = 'code-line-numbers';
+                const lineCount = Math.max(1, rawCode.replace(/\n$/, '').split('\n').length);
+                lineNumbers.innerHTML = Array.from({length:lineCount},(_,i)=>`<span>${i+1}</span>`).join('');
+                pre.parentNode.insertBefore(shell, pre); shell.append(toolbar, frame); frame.append(lineNumbers, pre);
+                toolbar.querySelector('.code-copy-button').addEventListener('click', async event => {
+                    try { await navigator.clipboard.writeText(rawCode); }
+                    catch (_) { const helper=document.createElement('textarea'); helper.value=rawCode; helper.style.position='fixed'; helper.style.opacity='0'; document.body.appendChild(helper); helper.select(); document.execCommand('copy'); helper.remove(); }
+                    event.currentTarget.textContent='Copied'; setTimeout(()=>event.currentTarget.textContent='Copy',1000);
+                });
+            });
+        }
+
+        function getImagesFromImageOnlyBlock(element) {
+            if (!element || element.nodeType !== 1) return [];
+            if (element.tagName === 'IMG') return [element];
+            const images = [...element.querySelectorAll('img')]; if (!images.length) return [];
+            const clone = element.cloneNode(true); clone.querySelectorAll('img,br').forEach(item=>item.remove());
+            clone.querySelectorAll('a').forEach(a=>{ if(!a.textContent.trim()&&!a.querySelector('img')) a.remove(); });
+            return clone.textContent.replace(/\u00a0/g,' ').trim() ? [] : images;
+        }
+
+        function groupImagesIntoCarousels() {
+            const children=[...noteRenderer.children]; const groups=[]; let current=[];
+            for(const child of children){
+                if(getImagesFromImageOnlyBlock(child).length){ current.push(child); continue; }
+                const spacer=!child.textContent.trim()&&!child.querySelector('img,pre,code,table,hr,video,iframe');
+                if(spacer&&current.length) continue;
+                if(current.length) groups.push(current); current=[];
+            }
+            if(current.length) groups.push(current);
+            groups.forEach(group=>{
+                const entries=[]; group.forEach(block=>getImagesFromImageOnlyBlock(block).forEach(image=>entries.push({block,image})));
+                if(entries.length<2) return;
+                const carousel=document.createElement('div'); carousel.className='markdown-image-carousel'; carousel.tabIndex=0;
+                const viewport=document.createElement('div'); viewport.className='markdown-image-carousel-viewport';
+                entries.forEach(({block,image})=>{ const card=document.createElement('div'); card.className='markdown-image-carousel-card'; const anchor=image.closest('a'); card.appendChild(anchor&&block.contains(anchor)?anchor:image); viewport.appendChild(card); });
+                const previous=document.createElement('button'); previous.className='markdown-image-carousel-arrow previous'; previous.type='button'; previous.textContent='‹';
+                const next=document.createElement('button'); next.className='markdown-image-carousel-arrow next'; next.type='button'; next.textContent='›';
+                const status=document.createElement('div'); status.className='markdown-image-carousel-status';
+                group[0].parentNode.insertBefore(carousel,group[0]); group.forEach(block=>block.remove()); carousel.append(viewport,previous,next,status);
+                const cards=[...viewport.children];
+                const updateStatus=()=>{ const center=viewport.scrollLeft+viewport.clientWidth/2; let index=0,best=Infinity; cards.forEach((card,i)=>{const d=Math.abs(card.offsetLeft+card.offsetWidth/2-center);if(d<best){best=d;index=i;}});status.textContent=`${Math.min(index+1,cards.length)} / ${cards.length}`; };
+                const scrollByCard=direction=>{ const gap=parseFloat(getComputedStyle(viewport).gap||'0')||0; const first=cards[0]; const amount=first?Math.max(1,first.getBoundingClientRect().width+gap)*direction:220*direction; viewport.scrollBy({left:amount,behavior:'smooth'}); };
+                previous.addEventListener('click',e=>{e.stopPropagation();scrollByCard(-1)}); next.addEventListener('click',e=>{e.stopPropagation();scrollByCard(1)}); viewport.addEventListener('scroll',()=>requestAnimationFrame(updateStatus),{passive:true}); updateStatus();
+            });
+        }
+
+        function getRendererTextOffsets(range) {
+            if (!range || range.collapsed || !noteRenderer.contains(range.commonAncestorContainer)) return null;
+            try {
+                const beforeStart=document.createRange(); beforeStart.selectNodeContents(noteRenderer); beforeStart.setEnd(range.startContainer,range.startOffset);
+                const beforeEnd=document.createRange(); beforeEnd.selectNodeContents(noteRenderer); beforeEnd.setEnd(range.endContainer,range.endOffset);
+                const start=beforeStart.toString().length,end=beforeEnd.toString().length;
+                return Number.isFinite(start)&&Number.isFinite(end)&&end>start?{start,end}:null;
+            } catch (_) { return null; }
+        }
+
+        function captureCurrentSelection() {
+            const selection=window.getSelection(); if(!selection||selection.rangeCount===0||selection.isCollapsed) return null;
+            const offsets=getRendererTextOffsets(selection.getRangeAt(0)); if(offsets) pendingSelectionOffsets=offsets; return offsets;
+        }
+
+        function makeRangeFromOffsets(start,end) {
+            const walker=document.createTreeWalker(noteRenderer,NodeFilter.SHOW_TEXT); let node,total=0,startNode=null,endNode=null,startOffset=0,endOffset=0;
+            while((node=walker.nextNode())){ const next=total+node.nodeValue.length; if(!startNode&&start>=total&&start<=next){startNode=node;startOffset=Math.max(0,Math.min(node.nodeValue.length,start-total));} if(!endNode&&end>=total&&end<=next){endNode=node;endOffset=Math.max(0,Math.min(node.nodeValue.length,end-total));break;} total=next; }
+            if(!startNode||!endNode) return null; const range=document.createRange(); range.setStart(startNode,startOffset); range.setEnd(endNode,endOffset); return range;
+        }
+
+        function wrapRangeSegments(range,id,color) {
+            const walker=document.createTreeWalker(noteRenderer,NodeFilter.SHOW_TEXT); const pieces=[]; let node;
+            while((node=walker.nextNode())){ if(!node.nodeValue||!node.nodeValue.length) continue; try{if(!range.intersectsNode(node)) continue;}catch(_){continue} let start=0,end=node.nodeValue.length;if(node===range.startContainer)start=range.startOffset;if(node===range.endContainer)end=range.endOffset;if(end>start)pieces.push({node,start,end}); }
+            for(let i=pieces.length-1;i>=0;i--){const piece=pieces[i],part=document.createRange();part.setStart(piece.node,piece.start);part.setEnd(piece.node,piece.end);const mark=document.createElement('mark');mark.dataset.highlightId=id;mark.dataset.highlightColor=color;try{part.surroundContents(mark)}catch(_){}}
+        }
+
+        function paintHighlightRecord(record) {
+            if(!record||!allowedHighlightColors.has(record.color)) return; const range=makeRangeFromOffsets(Number(record.start),Number(record.end)); if(!range||range.collapsed)return; wrapRangeSegments(range,String(record.id),record.color);
+        }
+
+        function restoreStoredHighlights() {
+            const state=currentBatchNoteState(); if(!state)return; const clean=Array.isArray(state.highlights)?state.highlights.filter(item=>item&&allowedHighlightColors.has(item.color)&&Number(item.end)>Number(item.start)):[]; state.highlights=clean; clean.slice().sort((a,b)=>Number(b.start)-Number(a.start)).forEach(paintHighlightRecord);
+        }
+
+        function normalizedCourseTitle() {
+            let title = String(mainHeading || embeddedCourseData?.title || '').trim();
+            if (/^saved course$/i.test(title)) title = '';
+            return title;
+        }
+
+        function filenameForDisplay() {
+            const name = String(currentCourseFileHandle?.name || loadedHtmlFilename() || currentCourseFilename() || 'Course.html');
+            return name.replace(/\.html?$/i, '') || 'Course';
+        }
+
+        function updateCourseFilenameHeader() {
+            const name = filenameForDisplay();
+            if (courseHeaderTitle) courseHeaderTitle.textContent = name;
+            document.title = name;
+        }
+
+        function buildActiveBatchDisplayMarkdown(section, state) {
+            const pieces = [];
+            const batchHeading = String(section.rawHeader || `Batch ${section.batchNumber}: ${section.timeLabel || ''}`).trim();
+            if (batchHeading) pieces.push(`#### ${batchHeading}`);
+            const title = String(section.title || '').trim();
+            if (title) pieces.push(`## ${title}`);
+            const body = String(state?.markdown || '').trim();
+            if (body) pieces.push(body);
+            return pieces.join('\n\n');
+        }
+
+        function renderActiveBatchNote(section=currentBatchSection()) {
+            if(!section||!noteRenderer)return;
+            const state=ensureBatchNoteState(section);
+            updateCourseFilenameHeader();
+            const displayMarkdown = buildActiveBatchDisplayMarkdown(section, state);
+            // Keep the old course-title text invisibly in the DOM so highlight offsets
+            // saved by earlier versions remain aligned after removing the visible title.
+            const oldOffsetTitle = String(mainHeading || embeddedCourseData?.title || '').trim();
+            const offsetAnchor = oldOffsetTitle ? `<span class=\"note-offset-anchor\">${escapeHtml(oldOffsetTitle)}</span>` : '';
+            noteRenderer.innerHTML=offsetAnchor + markdownToHtml(displayMarkdown);
+            wrapTables();
+            decorateCodeBlocks();
+            groupImagesIntoCarousels();
+            restoreStoredHighlights();
+            applyDecisionTreeFontSize();
+            noteRenderer.style.setProperty('--content-horizontal-offset',`${noteHorizontalOffset}px`);
+            // Keep the user's current highlight mode across batch changes.
+            // Only clear the old text selection because its offsets belong to the previous batch.
+            pendingSelectionOffsets = null;
+            try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+            reapplyHighlightModeUI();
+        }
+
+        function showNoteStatus(message,duration=2300){ if(!noteToast)return; clearTimeout(showNoteStatus.timer); noteToast.textContent=message; noteToast.classList.remove('hidden'); showNoteStatus.timer=setTimeout(()=>noteToast.classList.add('hidden'),duration); }
+
+        function clearHighlightMode(){ activeHighlightMode=''; noteRenderer.classList.remove('highlight-color-active','unhighlight-active'); highlightButtons.forEach(button=>{button.classList.remove('active');button.setAttribute('aria-pressed','false');}); }
+        function reapplyHighlightModeUI(){
+            noteRenderer.classList.toggle('highlight-color-active', allowedHighlightColors.has(activeHighlightMode));
+            noteRenderer.classList.toggle('unhighlight-active', activeHighlightMode==='unhighlight');
+            highlightButtons.forEach(button=>{
+                const active = (button.dataset.highlightMode||'') === activeHighlightMode && Boolean(activeHighlightMode);
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        function setHighlightMode(mode){ if(activeHighlightMode===mode){reapplyHighlightModeUI();return;} clearHighlightMode(); activeHighlightMode=mode; reapplyHighlightModeUI(); }
+        function applyOffsetsHighlight(offsets,color=activeHighlightMode){ const state=currentBatchNoteState(); if(!state||!offsets||!allowedHighlightColors.has(color))return false; const start=Number(offsets.start),end=Number(offsets.end); if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return false; const record={id:String(Date.now())+Math.random().toString(36).slice(2,7),color,start,end}; state.highlights.push(record);paintHighlightRecord(record);pendingSelectionOffsets=null;try{window.getSelection()?.removeAllRanges()}catch(_){} persistCurrentCourseDataInPage(); savePortableMutationFromGesture().catch(()=>{}); return true; }
+        function applySelectionHighlight(){ if(!allowedHighlightColors.has(activeHighlightMode))return; const offsets=captureCurrentSelection()||pendingSelectionOffsets;if(offsets)applyOffsetsHighlight(offsets,activeHighlightMode); }
+
+        function updateEditorDocumentSize(){ if(noteDocumentSize)noteDocumentSize.textContent=`${noteTextarea.value.length.toLocaleString()} characters`; }
+
+        function openEditorWithValue(value, contextTitle, mode) {
+            pausePlay();
+            editorSaveGeneration += 1;
+            noteEditorMode = mode;
+            noteEditorOriginalValue = String(value || '');
+            noteTextarea.disabled = false;
+            noteTextarea.readOnly = false;
+            noteTextarea.value = noteEditorOriginalValue;
+            noteEditorSaveButton.disabled = false;
+            noteEditorSaveButton.textContent = 'Save & Close';
+            noteEditorContextTitle.textContent = contextTitle;
+            updateEditorDocumentSize();
+            noteEditorModal.classList.remove('hidden');
+            requestAnimationFrame(()=>{
+                noteTextarea.focus({preventScroll:true});
+                noteTextarea.setSelectionRange(noteTextarea.value.length,noteTextarea.value.length);
+            });
+        }
+
+        function openBatchEditor(){
+            const section=currentBatchSection(),state=currentBatchNoteState();
+            if(!section||!state)return;
+            openEditorWithValue(state.markdown, `Batch ${section.batchNumber}: ${section.title}`, 'batch');
+        }
+
+        function buildFullCourseEditorMarkdown() {
+            const pieces = [];
+            const heading = String(normalizedCourseTitle() || mainHeading || '').trim();
+            if (heading) pieces.push(heading);
+            parsedSections.forEach(section => {
+                const state = ensureBatchNoteState(section);
+                const block = [];
+                const header = String(section.rawHeader || `Batch ${section.batchNumber}: ${section.timeLabel || ''}`).trim();
+                if (header) block.push(header);
+                const title = String(section.title || '').trim();
+                if (title) block.push(title);
+                const body = String(state?.markdown || '').trim();
+                if (body) block.push(body);
+                pieces.push(block.join('\n'));
+            });
+            return pieces.filter(Boolean).join('\n\n');
+        }
+
+        function openFullCourseEditor() {
+            if (!parsedSections.length) return;
+            openEditorWithValue(buildFullCourseEditorMarkdown(), filenameForDisplay(), 'full');
+        }
+
+        function distributeMultiBatchMarkdown(source) {
+            const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
+            const markers = [];
+            let editorFenceChar = '';
+            lines.forEach((line, index) => {
+                const trimmed = String(line || '').trim();
+                const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+                if (fenceMatch) {
+                    const char = fenceMatch[1][0];
+                    if (!editorFenceChar) editorFenceChar = char;
+                    else if (editorFenceChar === char) editorFenceChar = '';
+                    return;
+                }
+                if (editorFenceChar) return;
+                const header = parseBatchHeader(line);
+                if (header) markers.push({ index, header });
+            });
+            if (markers.length < 2) return false;
+
+            let changed = false;
+            markers.forEach((marker, markerIndex) => {
+                const section = parsedSections.find(item => Number(item.batchNumber) === Number(marker.header.batchNumber));
+                if (!section) return;
+                const end = markerIndex + 1 < markers.length ? markers[markerIndex + 1].index : lines.length;
+                let blockLines = lines.slice(marker.index + 1, end);
+
+                const firstMeaningful = blockLines.findIndex(line => line.trim() && !isSeparatorLine(line));
+                if (firstMeaningful >= 0 && cleanDisplayLine(blockLines[firstMeaningful]) === cleanDisplayLine(section.title)) {
+                    blockLines.splice(firstMeaningful, 1);
+                }
+
+                const nextMarkdown = blockLines.join('\n').trim();
+                const state = ensureBatchNoteState(section);
+                if (nextMarkdown !== state.markdown) {
+                    state.markdown = nextMarkdown;
+                    state.highlights = [];
+                    changed = true;
+                }
+            });
+            return changed;
+        }
+
+        function commitBatchEditor(){
+            const state=currentBatchNoteState();
+            if(!state)return false;
+            const source=String(noteTextarea.value ?? '');
+            const changed=source!==state.markdown;
+            if(changed){
+                state.markdown=source;
+                state.highlights=[];
+                renderActiveBatchNote();
+            }
+            return changed;
+        }
+
+        function commitFullCourseEditor(){
+            const source = String(noteTextarea.value || '');
+            if (source === noteEditorOriginalValue) return false;
+            if (!source.trim()) throw new Error('Full notes cannot be empty.');
+
+            const nextSections = parseDecisionTree(source);
+            if (!nextSections.length) throw new Error('No Batch sections were found in the full notes.');
+
+            notesInput.value = source;
+            parsedSections = nextSections;
+            batchNoteStates = {};
+            parsedSections.forEach(section => ensureBatchNoteState(section));
+            renderSections();
+
+            activeSectionId = null;
+            currentStepIndex = Math.max(0, Math.min(currentStepIndex, Math.max(0, screenshots.length - 1)));
+            if (screenshots.length) updateView(currentStepIndex);
+            else renderActiveBatchNote(parsedSections[0]);
+
+            noteEditorOriginalValue = buildFullCourseEditorMarkdown();
+            return true;
+        }
+
+        function commitNoteEditor(){
+            return noteEditorMode === 'full' ? commitFullCourseEditor() : commitBatchEditor();
+        }
+
+        function currentCourseData(){ return {version:5,updatedAt:Date.now(),title:normalizedCourseTitle(),folderName:selectedFolderName||embeddedCourseData?.folderName||'',decisionTree:notesInput.value||embeddedCourseData?.decisionTree||'',fontSize:decisionTreeFontSize,batchNotes:buildBatchNotesSnapshot(),images:screenshots.map(item=>({name:item.name,path:item.path,time:item.time}))}; }
+
+        function loadedHtmlFilename(){
+            try {
+                const raw = decodeURIComponent(String(location.pathname || '').split('/').pop() || '');
+                return /\.html?$/i.test(raw) ? raw : '';
+            } catch (_) { return ''; }
+        }
+
+        function currentCourseFilename(){
+            if (currentCourseFileHandle && currentCourseFileHandle.name) return currentCourseFileHandle.name;
+            const openedName = loadedHtmlFilename();
+            if (embeddedCourseData && openedName) return openedName;
+            if (selectedFolderName) return htmlFilenameFromFolderName(selectedFolderName);
+            return `${slugifyHeading(normalizedCourseTitle() || 'course')}-course.html`;
+        }
+
+        function isSameFileSaveSession(){
+            return (location.protocol === 'http:' || location.protocol === 'https:')
+                && (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+        }
+
+        async function writeSameHtmlFile(html){
+            const response = await fetch('/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/html; charset=utf-8' },
+                body: html,
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error(`Same-file save failed: ${response.status}`);
+            return true;
+        }
+
+        async function writeCurrentCourseHandle(handle,html){
+            const writable=await handle.createWritable();
+            await writable.write(new Blob([html],{type:'text/html;charset=utf-8'}));
+            await writable.close();
+        }
+
+        function openCourseHandleDb(){
+            return new Promise((resolve,reject)=>{
+                if (!window.indexedDB) { resolve(null); return; }
+                const request=indexedDB.open(COURSE_HANDLE_DB,1);
+                request.onupgradeneeded=()=>{
+                    const db=request.result;
+                    if(!db.objectStoreNames.contains(COURSE_HANDLE_STORE)) db.createObjectStore(COURSE_HANDLE_STORE);
+                };
+                request.onsuccess=()=>resolve(request.result);
+                request.onerror=()=>reject(request.error);
+            });
+        }
+
+        async function rememberCourseFileHandle(handle,filename=currentCourseFilename(),directoryHandle=selectedDirectoryHandle){
+            if(!filename)return;
+            try{
+                const db=await openCourseHandleDb(); if(!db)return;
+                const record={
+                    fileHandle: handle || null,
+                    directoryHandle: directoryHandle || null,
+                    filename: String(filename || '')
+                };
+                await new Promise((resolve,reject)=>{
+                    const tx=db.transaction(COURSE_HANDLE_STORE,'readwrite');
+                    const store=tx.objectStore(COURSE_HANDLE_STORE);
+                    store.put(record,String(filename).toLowerCase());
+                    // A last-known record gives renamed/rebuilt course files a directory fallback.
+                    store.put(record,'__last_course_access__');
+                    tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+                });
+                db.close();
+            }catch(error){ console.warn('Could not remember course file/folder handle.',error); }
+        }
+
+        async function readRememberedCourseFileHandle(filename=currentCourseFilename()){
+            if(!filename)return null;
+            try{
+                const db=await openCourseHandleDb(); if(!db)return null;
+                const readKey=key=>new Promise((resolve,reject)=>{
+                    const tx=db.transaction(COURSE_HANDLE_STORE,'readonly');
+                    const req=tx.objectStore(COURSE_HANDLE_STORE).get(key);
+                    req.onsuccess=()=>resolve(req.result||null); req.onerror=()=>reject(req.error);
+                });
+                let value=await readKey(String(filename).toLowerCase());
+                if(!value) value=await readKey('__last_course_access__');
+                db.close();
+
+                // Migration: old versions stored a bare FileSystemFileHandle.
+                if(value && typeof value==='object' && ('fileHandle' in value || 'directoryHandle' in value)){
+                    if(!selectedDirectoryHandle && value.directoryHandle){
+                        const expectedFolder=String(embeddedCourseData?.folderName||String(filename||'').replace(/\.html?$/i,'')).trim().toLowerCase();
+                        const actualFolder=String(value.directoryHandle?.name||'').trim().toLowerCase();
+                        if(expectedFolder && actualFolder && expectedFolder===actualFolder){
+                            selectedDirectoryHandle=value.directoryHandle;
+                            if(!selectedFolderName) selectedFolderName=actualFolder;
+                        }
+                    }
+                    const rememberedFile=value.fileHandle||null;
+                    if(rememberedFile){
+                        const expectedName=String(filename||'').toLowerCase();
+                        const rememberedName=String(rememberedFile.name||'').toLowerCase();
+                        if(!rememberedName || rememberedName===expectedName) return rememberedFile;
+                    }
+                    return null;
+                }
+                return value || null;
+            }catch(error){ console.warn('Could not restore course file/folder handle.',error); return null; }
+        }
+
+        async function handleHasWritePermission(handle,requestIfNeeded=false){
+            if(!handle)return false;
+            try{
+                if(!handle.queryPermission)return true;
+                let permission=await handle.queryPermission({mode:'readwrite'});
+                if(permission!=='granted'&&requestIfNeeded&&handle.requestPermission){
+                    permission=await handle.requestPermission({mode:'readwrite'});
+                }
+                return permission==='granted';
+            }catch(_){ return false; }
+        }
+
+        async function restoreRememberedCourseHandle(){
+            if(currentCourseFileHandle)return currentCourseFileHandle;
+            const filename=currentCourseFilename();
+            const handle=await readRememberedCourseFileHandle(filename);
+            if(handle) currentCourseFileHandle=handle;
+
+            // If only the remembered screenshots-folder handle survived, reacquire this
+            // HTML file from that folder without opening a picker.
+            if(!currentCourseFileHandle && selectedDirectoryHandle && await handleHasWritePermission(selectedDirectoryHandle,false)){
+                try{
+                    currentCourseFileHandle=await selectedDirectoryHandle.getFileHandle(filename,{create:true});
+                    await rememberCourseFileHandle(currentCourseFileHandle,filename,selectedDirectoryHandle);
+                }catch(_){}
+            }
+            return currentCourseFileHandle;
+        }
+
+        async function primeCourseWritePermissionFromGesture(){
+            if(isSameFileSaveSession()) return true;
+
+            // Never trigger repeated Chrome permission popups. We query first and, only if
+            // needed, request permission once per page visit from one preferred target.
+            // The file handle is preferred over the screenshots-folder handle.
+            const target=currentCourseFileHandle || selectedDirectoryHandle || null;
+            if(!target) return false;
+
+            try{
+                let permission='granted';
+                if(target.queryPermission) permission=await target.queryPermission({mode:'readwrite'});
+
+                if(permission!=='granted'){
+                    if(writePermissionPromptAttemptedThisVisit || !target.requestPermission) return false;
+                    writePermissionPromptAttemptedThisVisit=true;
+                    permission=await target.requestPermission({mode:'readwrite'});
+                }
+
+                if(permission!=='granted') return false;
+                writePermissionGrantedThisVisit=true;
+
+                if(!currentCourseFileHandle && selectedDirectoryHandle && target===selectedDirectoryHandle){
+                    try{
+                        currentCourseFileHandle=await selectedDirectoryHandle.getFileHandle(currentCourseFilename(),{create:true});
+                    }catch(_){ return false; }
+                }
+                if(currentCourseFileHandle){
+                    await rememberCourseFileHandle(currentCourseFileHandle,currentCourseFileHandle.name||currentCourseFilename(),selectedDirectoryHandle);
+                }
+                if(physicalSavePending){
+                    queuePhysicalCourseWrite().then(()=>{physicalSavePending=false;}).catch(()=>{});
+                }
+                return true;
+            }catch(_){
+                return false;
+            }
+        }
+
+        async function ensureCourseWriteTargetInteractive(){
+            if(isSameFileSaveSession())return true;
+            if(currentCourseFileHandle&&await handleHasWritePermission(currentCourseFileHandle,true))return true;
+            await restoreRememberedCourseHandle();
+            if(currentCourseFileHandle&&await handleHasWritePermission(currentCourseFileHandle,true))return true;
+            if(selectedDirectoryHandle)return true;
+
+            // For a reopened file:// course, link the EXISTING HTML once. This never creates a highlight copy.
+            if(typeof window.showOpenFilePicker==='function'&&!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')){
+                const handles=await window.showOpenFilePicker({
+                    id:'ysn-course-file',
+                    startIn:'desktop',
+                    multiple:false,
+                    types:[{description:'Existing course HTML',accept:{'text/html':['.html','.htm']}}]
+                });
+                const handle=handles&&handles[0];
+                if(!handle)throw new DOMException('No file selected','AbortError');
+                if(!await handleHasWritePermission(handle,true))throw new Error('Write permission was not granted for the selected HTML file.');
+                currentCourseFileHandle=handle;
+                await rememberCourseFileHandle(handle,handle.name||currentCourseFilename());
+                updateCourseFilenameHeader();
+                return true;
+            }
+
+            throw new Error('This browser cannot overwrite an existing HTML file directly. Open this course in desktop Chrome/Edge or through the same localhost /save workflow used by Single HTML.');
+        }
+
+        function persistCurrentCourseDataInPage(){
+            if(!parsedSections.length||!screenshots.length)return null;
+            const data=currentCourseData();
+            let embedded=document.getElementById('saved-course-data');
+            if(!embedded){
+                embedded=document.createElement('script');
+                embedded.id='saved-course-data'; embedded.type='application/json';
+                const applicationScript=[...document.querySelectorAll('body > script')].pop();
+                if(applicationScript)applicationScript.parentNode.insertBefore(embedded,applicationScript);
+                else document.body.appendChild(embedded);
+            }
+            embedded.textContent=JSON.stringify(data).replace(/</g,'\u003c');
+            embeddedCourseData=data;
+            writeCourseStateCache(data);
+            return data;
+        }
+
+        async function writeCourseToKnownTarget(){
+            const data=persistCurrentCourseDataInPage()||currentCourseData(),html=buildSavedCourseHtml(data),filename=currentCourseFilename();
+            if(isSameFileSaveSession()){
+                await writeSameHtmlFile(html);
+                return {method:'same-file',filename};
+            }
+            if(currentCourseFileHandle&&await handleHasWritePermission(currentCourseFileHandle,false)){
+                await writeCurrentCourseHandle(currentCourseFileHandle,html);
+                await rememberCourseFileHandle(currentCourseFileHandle,currentCourseFileHandle.name||filename);
+                return {method:'same-file',filename:currentCourseFileHandle.name||filename};
+            }
+            if(selectedDirectoryHandle && await handleHasWritePermission(selectedDirectoryHandle,false)){
+                try{
+                    const handle=await selectedDirectoryHandle.getFileHandle(filename,{create:true});
+                    await writeCurrentCourseHandle(handle,html);
+                    currentCourseFileHandle=handle;
+                    await rememberCourseFileHandle(handle,handle.name||filename,selectedDirectoryHandle);
+                    return {method:'same-file',filename:handle.name||filename};
+                }catch(error){
+                    console.warn('Directory fallback save failed.',error);
+                }
+            }
+            return null;
+        }
+
+        async function prepareKnownCourseWriteTargetFromGesture(){
+            if(isSameFileSaveSession()) return true;
+
+            // If a handle is already available, this helper may make the ONE permission
+            // request allowed for this page visit. Every later mutation is query/write only.
+            if(currentCourseFileHandle || selectedDirectoryHandle){
+                return primeCourseWritePermissionFromGesture();
+            }
+
+            try{
+                if(courseHandleRestorePromise) await courseHandleRestorePromise;
+                else await restoreRememberedCourseHandle();
+            }catch(_){}
+
+            if(currentCourseFileHandle && await handleHasWritePermission(currentCourseFileHandle,false)){
+                writePermissionGrantedThisVisit=true;
+                return true;
+            }
+            if(selectedDirectoryHandle && await handleHasWritePermission(selectedDirectoryHandle,false)){
+                writePermissionGrantedThisVisit=true;
+                return true;
+            }
+            return false;
+        }
+
+        function queuePhysicalCourseWrite(){
+            persistCurrentCourseDataInPage();
+            const run=async()=>{
+                const result=await writeCourseToKnownTarget();
+                if(!result) throw new Error('This course HTML does not currently have write access.');
+                return result;
+            };
+            courseWriteQueue=courseWriteQueue.catch(()=>{}).then(run);
+            return courseWriteQueue;
+        }
+
+        async function saveCourseMutationFromGesture(){
+            persistCurrentCourseDataInPage();
+            const ready=await prepareKnownCourseWriteTargetFromGesture();
+            if(!ready) throw new Error('Could not get write access to this course HTML.');
+            return queuePhysicalCourseWrite();
+        }
+
+        function savePortableMutationFromGesture(){
+            // The highlight/edit state is embedded into the live page immediately.
+            // Physical disk writes are serialized. If permission is temporarily unavailable,
+            // keep the mutation pending and retry on the next direct user gesture.
+            persistCurrentCourseDataInPage();
+            physicalSavePending=true;
+            return Promise.resolve(writePermissionPrimePromise)
+                .catch(()=>false)
+                .then(()=>queuePhysicalCourseWrite())
+                .then(result=>{physicalSavePending=false;return result;})
+                .catch(error=>{
+                    physicalSavePending=true;
+                    console.warn('Physical course save is pending until write permission is available.',error);
+                    return null;
+                });
+        }
+
+        async function withSaveTimeout(promise,ms=9000){
+            let timeoutId=0;
+            const timeout=new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(new Error('Saving took too long. Try Save & Close again.')),ms);});
+            try{return await Promise.race([promise,timeout]);}
+            finally{clearTimeout(timeoutId);}
+        }
+
+        async function saveCurrentCourseInteractive(){
+            persistCurrentCourseDataInPage();
+            let result=await writeCourseToKnownTarget();
+            if(result)return result;
+            await ensureCourseWriteTargetInteractive();
+            result=await writeCourseToKnownTarget();
+            if(!result)throw new Error('Could not write back into the existing course HTML.');
+            return result;
+        }
+
+        function scheduleCourseAutosave(){
+            clearTimeout(courseAutosaveTimer);
+            persistCurrentCourseDataInPage();
+            physicalSavePending=true;
+            courseAutosaveTimer=setTimeout(async()=>{
+                try{
+                    if(courseHandleRestorePromise) await courseHandleRestorePromise;
+                    else await restoreRememberedCourseHandle();
+                    await queuePhysicalCourseWrite();
+                    physicalSavePending=false;
+                }catch(error){
+                    physicalSavePending=true;
+                    console.warn('Course autosave is pending.',error);
+                }
+            },25);
+        }
+
+        function flushCourseStateBeforeClose(){
+            clearTimeout(courseAutosaveTimer);
+            persistCurrentCourseDataInPage();
+            Promise.resolve(restoreRememberedCourseHandle())
+                .then(()=>writeCourseToKnownTarget())
+                .catch(()=>{});
+        }
+
+        window.addEventListener('pagehide',flushCourseStateBeforeClose,{capture:true});
+        window.addEventListener('beforeunload',flushCourseStateBeforeClose,{capture:true});
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushCourseStateBeforeClose();});
+
+        async function saveAndCloseNoteEditor(){
+            const saveGeneration=++editorSaveGeneration;
+            try {
+                commitNoteEditor();
+            } catch (error) {
+                console.error(error);
+                showNoteStatus(error?.message || 'Could not parse the notes.', 5200);
+                noteEditorSaveButton.disabled=false;
+                noteEditorSaveButton.textContent='Save & Close';
+                noteTextarea.disabled=false;
+                noteTextarea.readOnly=false;
+                return;
+            }
+
+            // Never trap the editor in a Saving state. The edit is committed immediately,
+            // the modal closes, and the serialized disk write continues through the queue.
+            noteEditorSaveButton.disabled=false;
+            noteEditorSaveButton.textContent='Save & Close';
+            noteTextarea.disabled=false;
+            noteTextarea.readOnly=false;
+            if(saveGeneration===editorSaveGeneration) noteEditorModal.classList.add('hidden');
+            persistCurrentCourseDataInPage();
+            savePortableMutationFromGesture();
+        }
+
+        noteOpenEditorButton.addEventListener('click',openFullCourseEditor);
+        noteEditorSaveButton.addEventListener('pointerdown',()=>{
+            if(!writePermissionGrantedThisVisit&&!writePermissionPromptAttemptedThisVisit){
+                writePermissionPrimePromise=primeCourseWritePermissionFromGesture().catch(()=>false);
+            }
+        },{passive:true});
+        noteEditorSaveButton.addEventListener('click',saveAndCloseNoteEditor);
+        noteTextarea.addEventListener('input',updateEditorDocumentSize);
+        noteTextarea.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();if(!writePermissionGrantedThisVisit&&!writePermissionPromptAttemptedThisVisit)writePermissionPrimePromise=primeCourseWritePermissionFromGesture().catch(()=>false);saveAndCloseNoteEditor();}if(event.key==='Tab'){event.preventDefault();const start=noteTextarea.selectionStart,end=noteTextarea.selectionEnd;noteTextarea.setRangeText('    ',start,end,'end');updateEditorDocumentSize();}});
+        document.addEventListener('keydown',event=>{const isAltC=event.altKey&&!event.ctrlKey&&!event.metaKey&&String(event.key).toLowerCase()==='c';if(isAltC&&setupOverlay.classList.contains('hidden')){event.preventDefault();event.stopPropagation();openBatchEditor();}},true);
+        noteShiftLeftButton.addEventListener('click',()=>{noteHorizontalOffset=Math.max(-240,noteHorizontalOffset-20);noteRenderer.style.setProperty('--content-horizontal-offset',`${noteHorizontalOffset}px`);});
+        noteShiftRightButton.addEventListener('click',()=>{noteHorizontalOffset=Math.min(240,noteHorizontalOffset+20);noteRenderer.style.setProperty('--content-horizontal-offset',`${noteHorizontalOffset}px`);});
+        highlightButtons.forEach(button=>{
+            button.addEventListener('pointerdown',()=>{
+                captureCurrentSelection();
+            },{passive:true});
+            button.addEventListener('touchstart',()=>captureCurrentSelection(),{passive:true});
+            button.addEventListener('click',()=>{
+                const mode=button.dataset.highlightMode||'',saved=pendingSelectionOffsets;
+
+                // Unhighlight is the explicit OFF control for an active color.
+                // When no color is active it enters/exits remove-highlight mode.
+                if(mode==='unhighlight'){
+                    if(allowedHighlightColors.has(activeHighlightMode) || activeHighlightMode==='unhighlight'){
+                        clearHighlightMode();
+                        pendingSelectionOffsets=null;
+                        try{window.getSelection()?.removeAllRanges()}catch(_){}
+                        return;
+                    }
+                    setHighlightMode('unhighlight');
+                    return;
+                }
+
+                if(!allowedHighlightColors.has(mode))return;
+
+                // Turn the selected color on FIRST. Saving/linking must never prevent
+                // the highlighter itself from working. The color stays on until the
+                // user presses Unhighlight.
+                setHighlightMode(mode);
+
+                if(saved){
+                    applyOffsetsHighlight(saved,mode);
+                }
+            });
+        });
+        document.addEventListener('selectionchange',()=>{if(!allowedHighlightColors.has(activeHighlightMode)){pendingSelectionOffsets=null;return;}clearTimeout(selectionCaptureTimer);selectionCaptureTimer=setTimeout(()=>captureCurrentSelection(),70);});
+        noteRenderer.addEventListener('mouseup',()=>setTimeout(applySelectionHighlight,40));
+        noteRenderer.addEventListener('touchend',()=>setTimeout(applySelectionHighlight,180),{passive:true});
+        noteRenderer.addEventListener('pointerup',event=>{if(event.pointerType==='touch')setTimeout(applySelectionHighlight,180)},{passive:true});
+        function removeHighlightById(id){ const state=currentBatchNoteState(); if(!state||!id)return false; let removed=false; noteRenderer.querySelectorAll('mark[data-highlight-id]').forEach(item=>{if(String(item.dataset.highlightId)===String(id)){item.replaceWith(...item.childNodes);removed=true;}}); if(!removed)return false; state.highlights=state.highlights.filter(item=>String(item.id)!==String(id)); pendingSelectionOffsets=null; try{window.getSelection()?.removeAllRanges()}catch(_){} persistCurrentCourseDataInPage(); savePortableMutationFromGesture().catch(()=>{}); return true; }
+        noteRenderer.addEventListener('click',event=>{if(activeHighlightMode!=='unhighlight')return;const mark=event.target.closest('mark[data-highlight-id]');if(!mark||!noteRenderer.contains(mark))return;event.preventDefault();event.stopPropagation();removeHighlightById(mark.dataset.highlightId);});
+        noteRenderer.addEventListener('pointerdown',event=>{const mark=event.target.closest('mark[data-highlight-id]');if((allowedHighlightColors.has(activeHighlightMode)||(mark&&noteRenderer.contains(mark))||activeHighlightMode==='unhighlight')&&!writePermissionGrantedThisVisit&&!writePermissionPromptAttemptedThisVisit)writePermissionPrimePromise=primeCourseWritePermissionFromGesture().catch(()=>false);},{passive:true});
+        noteRenderer.addEventListener('dblclick',event=>{const mark=event.target.closest('mark[data-highlight-id]');if(!mark||!noteRenderer.contains(mark))return;event.preventDefault();event.stopPropagation();if(typeof event.stopImmediatePropagation==='function')event.stopImmediatePropagation();removeHighlightById(mark.dataset.highlightId);});
+
+        slider.addEventListener('input', event => {
+            pausePlay();
+            updateView(Number(event.target.value));
+        });
+
+        document.addEventListener('click', event => {
+            const button = batchDropdown.previousElementSibling;
+            if (!batchDropdown.contains(event.target) && !button.contains(event.target) && !batchDropdown.classList.contains('hidden')) {
+                batchDropdown.classList.add('hidden');
+                batchDropdown.classList.remove('flex');
+            }
+        });
+
+        document.addEventListener('keydown', event => {
+            if (!setupOverlay.classList.contains('hidden')) return;
+            if (noteEditorModal && !noteEditorModal.classList.contains('hidden')) return;
+            if (event.target && event.target.closest && event.target.closest('input, textarea, select')) return;
+
+            if (event.key === 'ArrowRight') {
+                pausePlay();
+                nextStep();
+            } else if (event.key === 'ArrowLeft') {
+                pausePlay();
+                prevStep();
+            } else if (event.key === ' ') {
+                event.preventDefault();
+                togglePlay();
+            }
+        });
+
+        if (embeddedCourseData && embeddedCourseData.decisionTree && Array.isArray(embeddedCourseData.images)) {
+            courseHandleRestorePromise = courseHandleRestorePromise || restoreRememberedCourseHandle();
+            try {
+                if (Number.isFinite(Number(embeddedCourseData.fontSize))) {
+                    decisionTreeFontSize = Math.max(MIN_NOTE_FONT_SIZE, Math.min(MAX_NOTE_FONT_SIZE, Number(embeddedCourseData.fontSize)));
+                }
+                if (embeddedCourseData.batchNotes && typeof embeddedCourseData.batchNotes === 'object') {
+                    batchNoteStates = embeddedCourseData.batchNotes;
+                }
+                notesInput.value = embeddedCourseData.decisionTree;
+                initializeCourse(embeddedCourseData.decisionTree, embeddedCourseData.images, 'manifest');
+                persistCurrentCourseDataInPage();
+            } catch (error) {
+                setupOverlay.classList.remove('hidden');
+                showSetupError(`Saved course could not be loaded: ${error.message || String(error)}`);
+            }
+        }
+
+    </script>
+</body>
+</html>
