@@ -1,0 +1,70 @@
+#uid-overlay-root {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 2147483647 !important;
+  overflow: hidden !important;
+}
+
+.uid-download-button {
+  appearance: none !important;
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 999px !important;
+  display: grid !important;
+  place-items: center !important;
+  background: rgba(12, 12, 12, 0.92) !important;
+  color: #fff !important;
+  cursor: pointer !important;
+  opacity: 0.96 !important;
+  box-shadow: 0 3px 11px rgba(0, 0, 0, 0.40) !important;
+  backdrop-filter: blur(7px) !important;
+  -webkit-backdrop-filter: blur(7px) !important;
+  pointer-events: auto !important;
+  transition: transform 110ms ease, opacity 110ms ease, background 110ms ease !important;
+}
+
+/* This must outrank the base button's !important display declaration. Dynamic
+   sites recycle image nodes as the user scrolls, so stale/off-screen buttons
+   need an unambiguous hidden state. */
+.uid-download-button[hidden] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.uid-download-button:hover {
+  transform: scale(1.08) !important;
+  opacity: 1 !important;
+  background: #000 !important;
+}
+.uid-download-button:active { transform: scale(0.95) !important; }
+.uid-download-button svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor !important;
+  pointer-events: none !important;
+}
+.uid-download-button.uid-busy { opacity: 0.60 !important; cursor: progress !important; }
+.uid-download-button.uid-error { background: #c62828 !important; }
+.uid-download-button.uid-downloaded,
+.uid-download-button.uid-downloaded:hover {
+  background: #147a46 !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  opacity: 1 !important;
+  cursor: default !important;
+  transform: none !important;
+}
+.uid-download-button.uid-downloaded svg {
+  width: 17px !important;
+  height: 17px !important;
+}

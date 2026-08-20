@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image Downloader</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main>
+    <div class="top">
+      <div class="brand" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M11 3h2v10.1l3.55-3.55 1.4 1.4L12 16.9l-5.95-5.95 1.4-1.4L11 13.1V3Zm-5 16h12v2H6v-2Z"/></svg>
+      </div>
+      <div class="title-wrap">
+        <h1>Image Downloader</h1>
+        <p id="statusText">Off</p>
+      </div>
+      <label class="switch" aria-label="Enable image download buttons">
+        <input id="enabledToggle" type="checkbox" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <section class="folder-section">
+      <div class="folder-heading">Save images to</div>
+      <div class="folder-box">
+        <div class="folder-icon" aria-hidden="true">📁</div>
+        <div class="folder-copy">
+          <div id="folderName" class="folder-name">No folder selected</div>
+          <div id="folderState" class="folder-state">Choose any folder on your PC</div>
+        </div>
+        <button id="chooseFolder" type="button">Choose Folder</button>
+      </div>
+      <p id="message" class="message"></p>
+    </section>
+
+    <p class="hint">Choose the folder once. After that, use only the toggle to show or hide download buttons.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

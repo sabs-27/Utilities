@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Universal Image Downloader",
+  "version": "3.4.1",
+  "description": "Universal image downloader with an ON/OFF popup toggle, direct folder saving, and persistent downloaded ticks.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzCxkQqz9RSmcg+3HnvVCYYgqah+yCbxtN7IgO3yNIQmf85YMhV4NxJQuS6aXA2X+ppKL/GBd72bLCZiotaqAOgt/7C5ytHhH+koGf/v/RktmHqAXo+vkMO6XsmFcC+G1CBFwZIJwbjY09zmWQ2kFyuVmTKascgYUy2p7H/2dI22mJDnZAGvP3V/QIkJhVd8ax2UjI3sRp5kg+cMO37K94j2vUvwJk1HgaGr8xAsXu4NMiVxmHz/GgBSYuvr8jhkXLiQUJ/jwNoOT75k6CfJP2ZtLCWEbegH+adNDbv1S2NRpTEV6vGS3DSDpSKw0a9EUmszT/8ojWSBW01lsymXJiQIDAQAB",
+  "permissions": ["storage"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_title": "Universal Image Downloader",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

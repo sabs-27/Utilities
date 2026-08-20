@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "All Image URL Copier",
+  "version": "1.3.0",
+  "description": "Copy direct image addresses only. Resolves Google Images/Wikimedia cases, validates image MIME types, and supports dynamic sites including ChatGPT.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "All Image URL Copier: OFF",
+    "default_icon": {
+      "16": "icons/off16.png",
+      "32": "icons/off32.png",
+      "48": "icons/off48.png",
+      "128": "icons/off128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "16": "icons/off16.png",
+    "32": "icons/off32.png",
+    "48": "icons/off48.png",
+    "128": "icons/off128.png"
+  }
+}

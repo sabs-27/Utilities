@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UML Simulation Boilerplate</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#1f1f1f; --panel:#202020; --code:#181818; --border:#3c3c3c;
+    --line:#505050; --arrow:#686868; --text:#d8d8d8; --muted:#9b9b9b;
+    --kw:#569cd6; --fn:#dcdcaa; --str:#ce9178; --num:#b5cea8;
+    --var:#9cdcfe; --type:#4ec9b0; --comment-code:#6a9955; --plain:#d4d4d4;
+    --accent:#63b08f; --danger:#ef6b73;
+  }
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100%}
+  body{padding:18px}
+  *{scrollbar-width:thin;scrollbar-color:#585858 transparent}
+  *::-webkit-scrollbar{width:7px;height:7px}
+  *::-webkit-scrollbar-track{background:transparent}
+  *::-webkit-scrollbar-thumb{background:#555;border-radius:999px}
+  *::-webkit-scrollbar-thumb:hover{background:#707070}
+  *::-webkit-scrollbar-corner{background:transparent}
+  button{border:1px solid #555;background:#2b2b2b;color:#eee;border-radius:8px;padding:9px 12px;cursor:pointer;font-size:14px;font-weight:600}
+  button:hover{background:#353535}
+  button.active{background:#3a3a3a;border-color:#858585}
+  button.primary{background:var(--accent);border-color:var(--accent);color:white}
+  button.primary:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .frame{width:100%;overflow:auto;background:var(--panel);border-radius:20px;padding:18px}
+  .inner{margin:0 auto}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:14px}
+  .title{color:#f0f0f0;font-size:24px;font-weight:700}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  .codebox{margin-bottom:14px;background:var(--code);border:1px solid var(--border);border-radius:10px;padding:18px 20px;overflow:auto}
+  pre{margin:0;color:var(--plain);font:16px/1.55 Consolas,"Courier New",monospace;white-space:pre}
+  .kw{color:var(--kw)} .fn{color:var(--fn)} .str{color:var(--str)} .num{color:var(--num)} .var{color:var(--var)} .type{color:var(--type)} .code-comment{color:var(--comment-code)}
+  .hint{color:#929292;font-size:14px;margin:0 0 18px 0}
+  svg{display:block}
+  .participant{fill:#202020;stroke:#555;stroke-width:1.4}
+  .participant-text{fill:#eee;font-size:19px;font-weight:600;text-anchor:middle}
+  .lifeline{stroke:#4b4b4b;stroke-width:1.5}
+  .message{stroke:#686868;stroke-width:1.8;fill:none;marker-end:url(#arrow)}
+  .return{stroke:#646464;stroke-width:1.5;stroke-dasharray:5 5;fill:none;marker-end:url(#arrow)}
+  .self{stroke:#686868;stroke-width:1.8;fill:none;marker-end:url(#arrow)}
+  .msg{fill:#d5d5d5;font-size:17px;text-anchor:middle}
+  .comment{fill:#a7a7a7;font-size:14px;text-anchor:middle}
+  .section{fill:#c5c5c5;font-size:16px;font-weight:700}
+  .divider{stroke:#353535;stroke-width:1.2}
+  .code-chip rect{fill:#282828;stroke:#555;stroke-width:1}
+  .code-chip text{font-family:Consolas,"Courier New",monospace;font-size:13px}
+  .chip-code{fill:var(--plain)}
+  /* VS Code Dark+ syntax colors for the text inside UML code chips.
+     Background rectangles are intentionally unchanged. */
+  .code-chip .kw{fill:var(--kw)}
+  .code-chip .fn{fill:var(--fn)}
+  .code-chip .str{fill:var(--str)}
+  .code-chip .num{fill:var(--num)}
+  .code-chip .var{fill:var(--var)}
+  .code-chip .type{fill:var(--type)}
+  .code-chip .code-comment{fill:var(--comment-code)}
+  .hidden{display:none!important}
+
+  /* ===== SIMPLE SETUP OVERLAY =====
+     One paste box + Save Course HTML + Load Course.
+     No secondary modal, file picker, clear button, or duplicate controls. */
+  .loader-home{
+    position:fixed;
+    inset:0;
+    z-index:12000;
+    display:flex;
+    align-items:flex-start;
+    justify-content:flex-start;
+    padding:24px;
+    background:#1f1f1f;
+  }
+  .loader-card{
+    width:min(800px,100%);
+    background:#171717;
+    border:1px solid #343541;
+    border-radius:9px;
+    padding:20px;
+    box-shadow:0 22px 60px rgba(0,0,0,.32);
+  }
+  .loader-title{
+    margin:0 0 14px;
+    color:#f2f2f2;
+    font-size:18px;
+    font-weight:700;
+  }
+  .loader-label{
+    display:block;
+    margin:0 0 8px;
+    color:#ececf1;
+    font-size:14px;
+    font-weight:600;
+  }
+  .entry-textarea{
+    width:100%;
+    height:360px;
+    resize:none;
+    padding:14px;
+    border:1px solid #343541;
+    border-radius:7px;
+    outline:none;
+    background:#212121;
+    color:#c5c5d2;
+    font:14px/1.55 Consolas,"Courier New",monospace;
+    white-space:pre-wrap;
+    overflow:auto;
+  }
+  .entry-textarea:focus{border-color:var(--accent)}
+  .loader-actions{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:14px;
+    margin-top:18px;
+  }
+  .loader-actions button{
+    min-height:56px;
+    font-size:17px;
+    font-weight:700;
+  }
+  .loader-actions .save-button{
+    background:#2f2f33;
+    border-color:var(--accent);
+    color:#fff;
+  }
+  .loader-actions .load-button{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#fff;
+  }
+  .loader-actions .load-button:hover,
+  .loader-actions .save-button:hover{filter:brightness(1.08)}
+  .status{
+    min-height:18px;
+    margin-top:10px;
+    color:#a6a6a6;
+    font:12px/1.45 Consolas,"Courier New",monospace;
+    white-space:pre-wrap;
+  }
+  .status.error{color:#ff8d94}
+  .status.ok{color:#7fd2ac}
+  /* ===== REUSABLE UML ENGINE ===== */
+  .sticky-mask{position:fixed;top:0;left:0;right:0;height:156px;z-index:9999;display:none;pointer-events:none;background:#202020;border-bottom:1px solid #353535;box-shadow:0 8px 18px rgba(0,0,0,.28);overflow:hidden;isolation:isolate}
+  .sticky-mask.show{display:block}
+  .sticky-participants-inner{position:absolute;top:42px;left:0;height:84px;will-change:transform}
+  .sticky-card{position:absolute;top:0;height:84px;border:1.4px solid #555;border-radius:4px;background:#202020;color:#eee;display:flex;align-items:center;justify-content:center;text-align:center;font-size:19px;font-weight:600;line-height:1.2;padding:6px}
+  .floating-code{position:fixed;top:168px;right:18px;width:min(500px,calc(100vw - 36px));max-height:380px;z-index:9998;display:none;overflow:hidden;background:#181818;border:1px solid #505050;border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.42)}
+  .floating-code.show{display:block}
+  .floating-code-head{height:38px;padding:0 10px 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#202020;border-bottom:1px solid #3d3d3d;color:#e8e8e8;font-size:13px;font-weight:700;cursor:grab;user-select:none;touch-action:none}
+  .floating-code-head:active{cursor:grabbing}
+  .floating-code.dragging{transition:none!important}
+  .floating-code-actions{display:flex;gap:6px}
+  .floating-code-btn{width:27px;height:27px;padding:0;border:1px solid #4c4c4c;border-radius:6px;background:#2a2a2a;color:#ddd;cursor:pointer;touch-action:auto;font-size:16px;line-height:25px}
+  .floating-code-body{max-height:342px;overflow-y:auto;overflow-x:hidden;padding:12px 14px 14px;background:#181818}
+  .floating-code-body pre{margin:0;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+  .floating-code.minimized .floating-code-body{display:none}
+  .floating-code.minimized{max-height:38px}
+
+  @media(max-width:760px){
+    body{padding:10px}.loader-home{padding:12px}.loader-card{padding:18px}.loader-actions{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ==============================================================
+     SIMULATION ENTRY POINT START
+     This is the ONLY topic-specific slot in the saved standalone file.
+     The loader can fill it automatically. You normally do not edit it.
+     ============================================================= -->
+<script>
+const EMBEDDED_UML_SIMULATION = null;
+</script>
+<!-- ==============================================================
+     SIMULATION ENTRY POINT END
+     EVERYTHING BELOW/ABOVE IS REUSABLE BOILERPLATE.
+     ============================================================= -->
+
+<!-- Simple setup overlay. Hidden automatically once a course is loaded. -->
+<section id="loaderHome" class="loader-home">
+  <div class="loader-card">
+    <div class="loader-title">Load Simulation</div>
+    <label class="loader-label" for="entryTextarea">Paste simulation entry</label>
+    <textarea id="entryTextarea" class="entry-textarea" spellcheck="false" wrap="soft" autocapitalize="off" autocomplete="off" placeholder="Paste the simulation entry here..."></textarea>
+    <div id="entryStatus" class="status"></div>
+    <div class="loader-actions">
+      <button id="saveSetupBtn" class="save-button" type="button">Save Course HTML</button>
+      <button id="loadSetupBtn" class="load-button" type="button">Load Course</button>
+    </div>
+  </div>
+</section>
+
+<div id="appShell" class="hidden">
+  <div id="stickyMask" class="sticky-mask" aria-hidden="true">
+    <div id="stickyParticipantsInner" class="sticky-participants-inner"></div>
+  </div>
+
+  <div id="floatingCode" class="floating-code" aria-hidden="true">
+    <div class="floating-code-head">
+      <span id="floatingCodeTitle">Code</span>
+      <div class="floating-code-actions">
+        <button id="floatingCodeMinimize" class="floating-code-btn" type="button" title="Minimize code">−</button>
+      </div>
+    </div>
+    <div id="floatingCodeBody" class="floating-code-body"></div>
+  </div>
+
+  <div class="frame" id="diagramFrame">
+    <div class="inner" id="diagramInner">
+      <div class="topbar">
+        <div class="title" id="diagramTitle"></div>
+        <div class="controls">
+          <button id="floatingCodeToggle"></button>
+          <button id="commentsToggle" class="active"></button>
+          <button id="chipsToggle" class="active"></button>
+        </div>
+      </div>
+      <div class="codebox" id="codeBox"><pre id="fullCode"></pre></div>
+      <div class="hint" id="diagramHint"></div>
+      <svg id="diagramSvg" role="img"></svg>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  let currentConfig = null;
+  let currentLayout = null;
+  let currentCanvasHeight = 0;
+  let currentBottomY = 0;
+  let floatingCodeOn = false;
+  let commentsOn = true;
+  let chipsOn = true;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const home = document.getElementById('loaderHome');
+  const appShell = document.getElementById('appShell');
+  const entryTextarea = document.getElementById('entryTextarea');
+  const entryStatus = document.getElementById('entryStatus');
+  const titleEl = document.getElementById('diagramTitle');
+  const hintEl = document.getElementById('diagramHint');
+  const codeEl = document.getElementById('fullCode');
+  const innerEl = document.getElementById('diagramInner');
+  const frameEl = document.getElementById('diagramFrame');
+  const svg = document.getElementById('diagramSvg');
+  const stickyMask = document.getElementById('stickyMask');
+  const stickyInner = document.getElementById('stickyParticipantsInner');
+  const floatingCodeToggle = document.getElementById('floatingCodeToggle');
+  const commentsToggle = document.getElementById('commentsToggle');
+  const chipsToggle = document.getElementById('chipsToggle');
+  const floatingCode = document.getElementById('floatingCode');
+  const floatingCodeBody = document.getElementById('floatingCodeBody');
+  const floatingCodeTitle = document.getElementById('floatingCodeTitle');
+  const floatingCodeMinimize = document.getElementById('floatingCodeMinimize');
+  const floatingCodeHead = floatingCode.querySelector('.floating-code-head');
+  const codeBox = document.getElementById('codeBox');
+
+  function setStatus(message, kind) {
+    entryStatus.textContent = message || '';
+    entryStatus.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function showSetup() {
+    home.classList.remove('hidden');
+    appShell.classList.add('hidden');
+    setTimeout(function(){ entryTextarea.focus(); }, 30);
+  }
+
+  function hideSetup() {
+    home.classList.add('hidden');
+  }
+
+  function stripCodeFence(text) {
+    let s = String(text || '').trim();
+    s = s.replace(/^```(?:javascript|js|json)?\s*/i, '');
+    s = s.replace(/\s*```\s*$/i, '');
+    return s.trim();
+  }
+
+  function extractObjectExpression(text) {
+    let s = stripCodeFence(text);
+    if (!s) throw new Error('Paste a simulation entry first.');
+
+    // Accept our marker comments if AI included them.
+    s = s.replace(/^\s*\/\*+\s*SIMULATION ENTRY POINT START[\s\S]*?\*\/\s*/i, '');
+    s = s.replace(/\s*\/\*+\s*SIMULATION ENTRY POINT END[\s\S]*?\*\/\s*$/i, '');
+
+    // Accept: const UML_SIMULATION = {...}; / let / var / window.UML_SIMULATION = {...};
+    const assign = s.match(/^(?:(?:const|let|var)\s+UML_SIMULATION|window\.UML_SIMULATION|UML_SIMULATION)\s*=\s*([\s\S]*?)\s*;?\s*$/i);
+    if (assign) s = assign[1].trim();
+
+    // Accept: export default {...}
+    const exp = s.match(/^export\s+default\s+([\s\S]*?)\s*;?\s*$/i);
+    if (exp) s = exp[1].trim();
+
+    return s;
+  }
+
+  function parseEntryText(text) {
+    const expression = extractObjectExpression(text);
+    let value;
+    try {
+      // Topic entries are data-only objects. This supports convenient JS object syntax,
+      // template literals, comments, trailing commas, and quoted/unquoted property names.
+      value = Function('"use strict"; return (' + expression + '\n);')();
+    } catch (error) {
+      throw new Error('Could not parse the entry. ' + error.message);
+    }
+    validateConfig(value);
+    return value;
+  }
+
+  function validateConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('Entry must be one object.');
+    if (!cfg.meta || typeof cfg.meta !== 'object') throw new Error('Missing meta object.');
+    if (!Array.isArray(cfg.participants) || cfg.participants.length < 2) throw new Error('participants must contain at least two participants.');
+    if (!Array.isArray(cfg.flow)) throw new Error('flow must be an array.');
+
+    const ids = new Set();
+    cfg.participants.forEach(function(p, index) {
+      if (!p || typeof p !== 'object') throw new Error('Participant ' + (index + 1) + ' is invalid.');
+      if (!p.id || typeof p.id !== 'string') throw new Error('Every participant needs a string id.');
+      if (ids.has(p.id)) throw new Error('Duplicate participant id: ' + p.id);
+      ids.add(p.id);
+    });
+
+    cfg.flow.forEach(function(e, index) {
+      if (!e || typeof e !== 'object') throw new Error('Flow item ' + (index + 1) + ' is invalid.');
+      if (e.type === 'section') return;
+      const from = e.from || e.at;
+      const to = e.to || e.at;
+      if (!ids.has(from)) throw new Error('Flow item ' + (index + 1) + ' references unknown participant: ' + from);
+      if (!ids.has(to)) throw new Error('Flow item ' + (index + 1) + ' references unknown participant: ' + to);
+      if (e.returnTo && !ids.has(e.returnTo)) throw new Error('Flow item ' + (index + 1) + ' has unknown returnTo: ' + e.returnTo);
+      if (e.returnFrom && !ids.has(e.returnFrom)) throw new Error('Flow item ' + (index + 1) + ' has unknown returnFrom: ' + e.returnFrom);
+    });
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function highlightCode(code, language) {
+    const requested = String(language || 'plain').toLowerCase().trim();
+    const aliases = {
+      py:'python', python3:'python', js:'javascript', jsx:'javascript', node:'javascript', nodejs:'javascript',
+      ts:'typescript', tsx:'typescript', cxx:'cpp', 'c++':'cpp', cc:'cpp', hpp:'cpp',
+      cs:'csharp', 'c#':'csharp', dotnet:'csharp', golang:'go', rs:'rust', kt:'kotlin', kts:'kotlin',
+      rb:'ruby', sh:'bash', shell:'bash', zsh:'bash', ps1:'powershell', pwsh:'powershell',
+      yml:'yaml', html5:'html', xhtml:'html', objc:'objective-c', objectivec:'objective-c', md:'markdown'
+    };
+    const lang = aliases[requested] || requested;
+    const raw = String(code || '');
+
+    const keywordMap = {
+      python:'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield match case',
+      java:'abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null record sealed permits var',
+      javascript:'await break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new return static super switch this throw try typeof var void while with yield async true false null undefined of get set',
+      typescript:'abstract any as asserts async await bigint boolean break case catch class const constructor continue debugger declare default delete do else enum export extends false finally for from function get if implements import in infer instanceof interface is keyof let module namespace never new null number object of override private protected public readonly require return set static string super switch symbol this throw true try type typeof undefined unique unknown var void while with yield satisfies',
+      sql:'ADD ALL ALTER AND ANY AS ASC BACKUP DATABASE BETWEEN BY CASE CHECK COLUMN CONSTRAINT CREATE DEFAULT DELETE DESC DISTINCT DROP EXEC EXISTS FOREIGN FROM FULL GROUP HAVING IN INDEX INNER INSERT INTO IS JOIN KEY LEFT LIKE LIMIT NOT NULL OR ORDER OUTER PRIMARY PROCEDURE RIGHT SELECT SET TABLE TOP TRUNCATE UNION UNIQUE UPDATE VALUES VIEW WHERE WITH CROSS ON OVER PARTITION ROW_NUMBER RANK DENSE_RANK NTILE CUME_DIST LAG LEAD COUNT SUM AVG MIN MAX CAST CONVERT COALESCE NULLIF WHEN THEN ELSE END OFFSET FETCH MERGE USING MATCHED GRANT REVOKE COMMIT ROLLBACK SAVEPOINT BEGIN TRANSACTION EXPLAIN ANALYZE',
+      c:'auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool true false NULL',
+      cpp:'alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq',
+      csharp:'abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly record ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while async await dynamic get set init var yield',
+      go:'break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var true false nil',
+      rust:'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while macro_rules',
+      kotlin:'as break class continue do else false for fun if in interface is null object package return super this throw true try typealias val var when while by catch constructor data enum final inline internal lateinit noinline open operator out override private protected public reified sealed suspend tailrec vararg',
+      swift:'associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private protocol public rethrows static struct subscript typealias var break continue default defer do else fallthrough for guard if in repeat return switch where while as catch false is nil super self Self throw throws true try await async actor some any',
+      php:'abstract and array as break callable case catch class clone const continue declare default die do echo else elseif empty endfor endforeach endif endswitch endwhile eval exit extends final finally fn for foreach function global goto if implements include include_once instanceof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield true false null',
+      ruby:'BEGIN END alias and begin break case class def defined do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield',
+      r:'if else repeat while function for in next break TRUE FALSE NULL Inf NaN NA',
+      scala:'abstract case catch class def do else extends false final finally for if implicit import lazy match new null object override package private protected return sealed super this throw trait try true type val var while with yield given enum',
+      dart:'abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for Function get hide if implements import in interface is late library mixin new null on operator part required rethrow return set show static super switch sync this throw true try typedef var void while with yield sealed base',
+      lua:'and break do else elseif end false for function goto if in local nil not or repeat return then true until while',
+      perl:'my our local state sub use require package if elsif else unless while until for foreach continue given when default last next redo goto return die warn eval do map grep sort reverse print say undef defined exists delete keys values each scalar bless ref',
+      'objective-c':'auto break case char const continue default do double else enum extern float for goto if int long register return short signed sizeof static struct switch typedef union unsigned void volatile while id Class SEL BOOL YES NO nil NULL self super interface implementation protocol property synthesize dynamic selector encode synchronized autoreleasepool try catch finally throw end import',
+      groovy:'as assert break case catch class const continue def default do else enum extends false finally for goto if implements import in instanceof interface new null package return super switch this throw throws trait true try while abstract final private protected public static synchronized',
+      matlab:'break case catch classdef continue else elseif end for function global if otherwise parfor persistent return switch try while true false',
+      bash:'if then else elif fi case esac for select while until do done in function time coproc true false export local readonly declare typeset unset shift source alias unalias return break continue',
+      powershell:'begin break catch class continue data do dynamicparam else elseif end enum exit filter finally for foreach from function hidden if in param process return static switch throw trap try until using var while workflow true false null'
+    };
+
+    if (lang === 'html' || lang === 'xml') {
+      let out = '', last = 0;
+      const pattern = /(<!--[\s\S]*?-->|<\/?[A-Za-z][A-Za-z0-9:_-]*|\s+[A-Za-z_:][A-Za-z0-9:._-]*(?=\s*=)|"[^"]*"|'[^']*'|\/?>)/g;
+      raw.replace(pattern, function(token, _capture, offset) {
+        out += escapeHtml(raw.slice(last, offset));
+        let cls = 'plain';
+        if (/^<!--/.test(token)) cls = 'code-comment';
+        else if (/^<\/?[A-Za-z]/.test(token)) cls = 'type';
+        else if (/^\s+[A-Za-z_:]/.test(token)) cls = 'var';
+        else if (/^["']/.test(token)) cls = 'str';
+        else cls = 'kw';
+        out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+        last = offset + token.length;
+        return token;
+      });
+      return out + escapeHtml(raw.slice(last));
+    }
+
+    if (lang === 'css' || lang === 'scss' || lang === 'sass') {
+      let out = '', last = 0;
+      const pattern = /(\/\*[\s\S]*?\*\/|#[0-9A-Fa-f]{3,8}\b|--[A-Za-z0-9_-]+|[A-Za-z-]+(?=\s*:)|@[A-Za-z-]+|[.#]?[A-Za-z_][A-Za-z0-9_-]*(?=\s*[{,])|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?(?:px|em|rem|vh|vw|%|s|ms|deg)?\b)/gm;
+      raw.replace(pattern, function(token, _capture, offset) {
+        out += escapeHtml(raw.slice(last, offset));
+        let cls = 'type';
+        if (/^\/\*/.test(token)) cls = 'code-comment';
+        else if (/^["']/.test(token)) cls = 'str';
+        else if (/^\d|^#[0-9A-Fa-f]/.test(token)) cls = 'num';
+        else if (/^@/.test(token)) cls = 'kw';
+        else if (/^--/.test(token)) cls = 'var';
+        else if (/^[A-Za-z-]+$/.test(token) && /^\s*:/.test(raw.slice(offset + token.length))) cls = 'fn';
+        out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+        last = offset + token.length;
+        return token;
+      });
+      return out + escapeHtml(raw.slice(last));
+    }
+
+    if (lang === 'json') {
+      let out = '', last = 0;
+      const pattern = /("(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)/gm;
+      raw.replace(pattern, function(token, _capture, offset) {
+        out += escapeHtml(raw.slice(last, offset));
+        let cls;
+        if (/^"/.test(token) && /^\s*:/.test(raw.slice(offset + token.length))) cls = 'var';
+        else if (/^"/.test(token)) cls = 'str';
+        else if (/^(true|false|null)$/.test(token)) cls = 'kw';
+        else cls = 'num';
+        out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+        last = offset + token.length;
+        return token;
+      });
+      return out + escapeHtml(raw.slice(last));
+    }
+
+    if (lang === 'yaml') {
+      let out = '', last = 0;
+      const pattern = /(#.*$|^[ \t-]*[A-Za-z0-9_.-]+(?=\s*:)|'(?:''|[^'])*'|"(?:\\.|[^"\\])*"|\b(?:true|false|null|yes|no|on|off)\b|-?\b\d+(?:\.\d+)?\b)/gim;
+      raw.replace(pattern, function(token, _capture, offset) {
+        out += escapeHtml(raw.slice(last, offset));
+        let cls = 'var';
+        if (/^\s*#/.test(token)) cls = 'code-comment';
+        else if (/^["']/.test(token)) cls = 'str';
+        else if (/^-?\d/.test(token)) cls = 'num';
+        else if (/^(true|false|null|yes|no|on|off)$/i.test(token)) cls = 'kw';
+        out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+        last = offset + token.length;
+        return token;
+      });
+      return out + escapeHtml(raw.slice(last));
+    }
+
+    if (lang === 'markdown') {
+      let out = '', last = 0;
+      const pattern = /(```[\s\S]*?```|`[^`]+`|^#{1,6}\s+.*$|^>\s+.*$|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^\)]+\))/gm;
+      raw.replace(pattern, function(token, _capture, offset) {
+        out += escapeHtml(raw.slice(last, offset));
+        let cls = 'fn';
+        if (/^```|^`/.test(token)) cls = 'str';
+        else if (/^#/.test(token)) cls = 'kw';
+        else if (/^>/.test(token)) cls = 'code-comment';
+        out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+        last = offset + token.length;
+        return token;
+      });
+      return out + escapeHtml(raw.slice(last));
+    }
+
+    const wordString = keywordMap[lang];
+    if (!wordString) return escapeHtml(raw);
+
+    const caseInsensitive = lang === 'sql' || lang === 'powershell';
+    const keywords = new Set(wordString.split(' ').filter(Boolean).map(function(w){ return caseInsensitive ? w.toLowerCase() : w; }));
+    let pattern;
+
+    if (lang === 'python' || lang === 'ruby' || lang === 'r' || lang === 'perl') {
+      pattern = /(#.*$|'''[\s\S]*?'''|"""[\s\S]*?"""|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?\b|[$@%]?[A-Za-z_][A-Za-z0-9_]*[!?=]?)/gm;
+    } else if (lang === 'sql') {
+      pattern = /(--.*$|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_$]*\b)/gim;
+    } else if (lang === 'bash') {
+      pattern = /(#.*$|'[^']*'|"(?:\\.|[^"\\])*"|\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\d+|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_-]*\b)/gm;
+    } else if (lang === 'powershell') {
+      pattern = /(#.*$|<#[\s\S]*?#>|'(?:''|[^'])*'|"(?:`.|[^"`])*"|\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_:]*|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_-]*\b)/gim;
+    } else if (lang === 'matlab') {
+      pattern = /(%\{[\s\S]*?%\}|%.*$|'(?:''|[^'])*'|"(?:""|[^"])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/gm;
+    } else if (lang === 'lua') {
+      pattern = /(--\[\[[\s\S]*?\]\]|--.*$|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\[\[[\s\S]*?\]\]|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/gm;
+    } else if (lang === 'php') {
+      pattern = /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\b\d+(?:\.\d+)?\b|\$[A-Za-z_][A-Za-z0-9_]*|\b[A-Za-z_][A-Za-z0-9_]*\b)/gm;
+    } else {
+      pattern = /(\/\/.*$|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\b(?:0x[0-9A-Fa-f]+|\d+(?:\.\d+)?)\b|@?[A-Za-z_$][A-Za-z0-9_$]*\b)/gm;
+    }
+
+    let out = '', last = 0;
+    raw.replace(pattern, function(token, _capture, offset) {
+      out += escapeHtml(raw.slice(last, offset));
+      let cls = '';
+      const keywordToken = caseInsensitive ? token.toLowerCase() : token;
+
+      if (/^(#|\/\/|\/\*|--|%\{|%|<\#)/.test(token)) cls = 'code-comment';
+      else if (/^["'`]/.test(token) || /^@"/.test(token)) cls = 'str';
+      else if (/^\$\{/.test(token) || /^[$@%][A-Za-z_]/.test(token) || /^\$[A-Za-z_]/.test(token)) cls = 'var';
+      else if (/^(?:0x[0-9A-Fa-f]+|\d)/.test(token)) cls = 'num';
+      else if (keywords.has(keywordToken)) cls = 'kw';
+      else {
+        const after = raw.slice(offset + token.length);
+        if (/^\s*\(/.test(after)) cls = 'fn';
+        else if (/^[A-Z]/.test(token.replace(/^@/,''))) cls = 'type';
+        else cls = 'var';
+      }
+
+      out += '<span class="' + cls + '">' + escapeHtml(token) + '</span>';
+      last = offset + token.length;
+      return token;
+    });
+    return out + escapeHtml(raw.slice(last));
+  }
+
+
+  function appendSyntaxColoredSvgText(textElement, codeLine, language) {
+    const holder = document.createElement('span');
+    holder.innerHTML = highlightCode(String(codeLine == null ? '' : codeLine), language);
+
+    Array.from(holder.childNodes).forEach(function(node) {
+      const attrs = {};
+      if (node.nodeType === 1 && node.className) attrs.class = node.className;
+      const tspan = svgEl('tspan', attrs, node.textContent || '');
+      textElement.appendChild(tspan);
+    });
+  }
+
+  function svgEl(name, attrs, text) {
+    const el = document.createElementNS(svgNS, name);
+    Object.keys(attrs || {}).forEach(function(k){ el.setAttribute(k, attrs[k]); });
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function chipLines(chip) {
+    if (Array.isArray(chip)) return chip.map(String);
+    if (chip == null || chip === '') return [];
+    return String(chip).split('\n');
+  }
+
+  function midpoint(a,b){ return (a+b)/2; }
+  function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+
+  function renderSimulation(cfg) {
+    validateConfig(cfg);
+    currentConfig = cfg;
+    commentsOn = true;
+    chipsOn = true;
+
+    home.classList.add('hidden');
+    appShell.classList.remove('hidden');
+    stickyMask.classList.remove('show');
+    floatingCode.classList.remove('show','minimized');
+    floatingCodeMinimize.textContent = '−';
+
+    const n = cfg.participants.length;
+    const participantWidth = Number(cfg.layout && cfg.layout.participantWidth) || 240;
+    const participantGap = Number(cfg.layout && cfg.layout.participantGap) || 50;
+    const marginX = Number(cfg.layout && cfg.layout.marginX) || 25;
+    const canvasWidth = Math.max(1760, marginX * 2 + n * participantWidth + Math.max(0,n - 1) * participantGap);
+    const layout = currentLayout = {
+      canvasWidth: canvasWidth,
+      marginX: marginX,
+      participantWidth: participantWidth,
+      participantTopY: 30,
+      participantTopHeight: 84,
+      participantBottomHeight: 72,
+      eventStartY: 165,
+      sectionGap: Number(cfg.layout && cfg.layout.sectionGap) || 105,
+      bottomSafetyGap: Number(cfg.layout && cfg.layout.bottomSafetyGap) || 120,
+      canvasBottomGap: Number(cfg.layout && cfg.layout.canvasBottomGap) || 100
+    };
+
+    document.title = cfg.meta.title || 'UML Sequence Diagram';
+    titleEl.textContent = cfg.meta.title || 'UML Sequence Diagram';
+    hintEl.textContent = cfg.meta.hint || '';
+    floatingCodeOn = false;
+    floatingCodeToggle.textContent = 'Floating Code: OFF';
+    floatingCodeToggle.classList.remove('active');
+    floatingCodeTitle.textContent = cfg.meta.codeLabel || 'Code';
+    commentsToggle.textContent = (cfg.meta.commentsLabel || 'Comments') + ': ON';
+    chipsToggle.textContent = (cfg.meta.chipsLabel || 'Code Chips') + ': ON';
+    commentsToggle.classList.add('active');
+    chipsToggle.classList.add('active');
+    innerEl.style.width = canvasWidth + 'px';
+    stickyInner.style.width = canvasWidth + 'px';
+
+    codeEl.innerHTML = highlightCode(cfg.code || '', cfg.meta.language);
+    floatingCodeBody.innerHTML = '<pre>' + codeEl.innerHTML + '</pre>';
+
+    svg.replaceChildren();
+    stickyInner.replaceChildren();
+
+    const usable = canvasWidth - marginX * 2;
+    const gap = n > 1 ? (usable - n * participantWidth) / (n - 1) : 0;
+    const pos = {};
+    cfg.participants.forEach(function(p, i) {
+      const x = marginX + i * (participantWidth + gap);
+      pos[p.id] = { x:x, cx:x + participantWidth/2 };
+    });
+
+    function estimateEventHeight(evt) {
+      if (evt.type === 'section') return layout.sectionGap;
+      const lines = chipLines(evt.chip);
+      const chipH = lines.length ? Math.max(36, 16 + lines.length * 20) : 0;
+      let h = 55;
+      if (evt.comment) h += 28;
+      if (chipH) h += chipH + 18;
+      if (evt.return) h += 70;
+      return Math.max(h + 38, 130);
+    }
+
+    let cursorY = layout.eventStartY;
+    const eventLayouts = cfg.flow.map(function(evt) {
+      if (evt.type === 'section') {
+        const item = { evt:evt, y:cursorY };
+        cursorY += layout.sectionGap;
+        return item;
+      }
+      const lines = chipLines(evt.chip);
+      const chipH = lines.length ? Math.max(36, 16 + lines.length * 20) : 0;
+      const arrowY = cursorY + 20;
+      const labelY = cursorY + 5;
+      const commentY = evt.comment ? arrowY + 43 : null;
+      const chipY = lines.length ? (commentY != null ? commentY + 23 : arrowY + 30) : null;
+      const returnY = evt.return ? ((chipY != null ? chipY + chipH : (commentY != null ? commentY : arrowY)) + 65) : null;
+      const item = { evt:evt, y:cursorY, arrowY:arrowY, labelY:labelY, commentY:commentY, chipY:chipY, chipH:chipH, chipLines:lines, returnY:returnY };
+      cursorY += estimateEventHeight(evt);
+      return item;
+    });
+
+    const bottomY = currentBottomY = cursorY + layout.bottomSafetyGap;
+    const canvasHeight = currentCanvasHeight = bottomY + layout.participantBottomHeight + layout.canvasBottomGap;
+    svg.setAttribute('viewBox', '0 0 ' + canvasWidth + ' ' + canvasHeight);
+    svg.setAttribute('width', canvasWidth);
+    svg.setAttribute('height', canvasHeight);
+    svg.setAttribute('aria-label', (cfg.meta.title || 'UML') + ' sequence diagram');
+
+    const defs = svgEl('defs');
+    const marker = svgEl('marker',{id:'arrow',viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'});
+    marker.appendChild(svgEl('path',{d:'M0 0 L10 5 L0 10 Z',fill:'#686868'}));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    function addParticipantText(parent, centerX, y, label) {
+      const lines = String(label || '').split('\n');
+      const text = svgEl('text',{class:'participant-text',x:centerX,y:y});
+      if (lines.length === 1) {
+        text.textContent = lines[0];
+      } else {
+        lines.forEach(function(line, idx){
+          text.appendChild(svgEl('tspan',{x:centerX,dy:idx === 0 ? 0 : 23},line));
+        });
+      }
+      parent.appendChild(text);
+    }
+
+    cfg.participants.forEach(function(p) {
+      const q = pos[p.id];
+      svg.appendChild(svgEl('rect',{class:'participant',x:q.x,y:layout.participantTopY,width:participantWidth,height:layout.participantTopHeight,rx:4}));
+      const topLines = String(p.top || p.id).split('\n');
+      addParticipantText(svg,q.cx,layout.participantTopY + (topLines.length === 1 ? 50 : 35),p.top || p.id);
+      svg.appendChild(svgEl('line',{class:'lifeline',x1:q.cx,y1:layout.participantTopY+layout.participantTopHeight,x2:q.cx,y2:bottomY}));
+    });
+
+    eventLayouts.forEach(function(item) {
+      const e = item.evt;
+      if (e.type === 'section') {
+        svg.appendChild(svgEl('line',{class:'divider',x1:40,y1:item.y,x2:canvasWidth-40,y2:item.y}));
+        svg.appendChild(svgEl('text',{class:'section',x:45,y:item.y+28},e.title || 'Section'));
+        return;
+      }
+
+      const fromId = e.from || e.at;
+      const toId = e.to || e.at;
+      const a = pos[fromId];
+      const b = pos[toId];
+      if (!a || !b) return;
+
+      let textX;
+      if (e.type === 'self' || fromId === toId) {
+        const loopW = 95;
+        const x = a.cx;
+        svg.appendChild(svgEl('path',{class:'self',d:'M'+x+' '+item.arrowY+' H'+(x+loopW)+' V'+(item.arrowY+40)+' H'+x}));
+        textX = clamp(x + 220, 180, canvasWidth - 180);
+      } else {
+        svg.appendChild(svgEl('path',{class:'message',d:'M'+a.cx+' '+item.arrowY+' H'+b.cx}));
+        textX = midpoint(a.cx,b.cx);
+      }
+
+      svg.appendChild(svgEl('text',{class:'msg',x:textX,y:item.labelY},e.message || ''));
+      if (item.commentY != null) svg.appendChild(svgEl('text',{class:'comment',x:textX,y:item.commentY},e.comment));
+
+      if (item.chipLines.length) {
+        const longest = item.chipLines.reduce(function(m,s){ return Math.max(m,String(s).length); },0);
+        const chipW = clamp(36 + longest * 7.25, 220, Math.min(900,canvasWidth-80));
+        const chipX = clamp(textX - chipW/2, 40, canvasWidth - chipW - 40);
+        const g = svgEl('g',{class:'code-chip',transform:'translate('+chipX+','+item.chipY+')'});
+        g.appendChild(svgEl('rect',{width:chipW,height:item.chipH,rx:18}));
+        item.chipLines.forEach(function(line,idx){
+          const chipText = svgEl('text',{class:'chip-code',x:18,y:23+idx*20});
+          appendSyntaxColoredSvgText(chipText, line, cfg.meta.language);
+          g.appendChild(chipText);
+        });
+        svg.appendChild(g);
+      }
+
+      if (item.returnY != null) {
+        const returnFrom = pos[e.returnFrom || toId] || b;
+        const returnTo = pos[e.returnTo || fromId] || a;
+        svg.appendChild(svgEl('path',{class:'return',d:'M'+returnFrom.cx+' '+item.returnY+' H'+returnTo.cx}));
+        svg.appendChild(svgEl('text',{class:'msg',x:midpoint(returnFrom.cx,returnTo.cx),y:item.returnY-15},e.return));
+      }
+    });
+
+    cfg.participants.forEach(function(p) {
+      const q = pos[p.id];
+      svg.appendChild(svgEl('rect',{class:'participant',x:q.x,y:bottomY,width:participantWidth,height:layout.participantBottomHeight,rx:4}));
+      addParticipantText(svg,q.cx,bottomY+43,p.bottom || p.top || p.id);
+    });
+
+    cfg.participants.forEach(function(p) {
+      const q = pos[p.id];
+      const card = document.createElement('div');
+      card.className = 'sticky-card';
+      card.style.left = q.x + 'px';
+      card.style.width = participantWidth + 'px';
+      card.innerHTML = escapeHtml(p.top || p.id).replace(/\n/g,'<br>');
+      stickyInner.appendChild(card);
+    });
+
+    // Render from top for every newly loaded topic.
+    window.scrollTo({top:0,left:0,behavior:'auto'});
+    frameEl.scrollLeft = 0;
+    frameEl.scrollTop = 0;
+    syncStickyParticipants();
+    syncFloatingCode();
+  }
+
+  function loadTextIntoApp(text) {
+    try {
+      const cfg = parseEntryText(text);
+      renderSimulation(cfg);
+      return true;
+    } catch (error) {
+      setStatus(error.message, 'error');
+      return false;
+    }
+  }
+
+  document.getElementById('loadSetupBtn').addEventListener('click', function(){
+    setStatus('');
+    loadTextIntoApp(entryTextarea.value);
+  });
+
+  document.getElementById('saveSetupBtn').addEventListener('click', function(){
+    setStatus('');
+    try {
+      const cfg = parseEntryText(entryTextarea.value);
+      renderSimulation(cfg);
+      saveCourseHtml();
+    } catch (error) {
+      showSetup();
+      setStatus(error.message, 'error');
+    }
+  });
+
+  floatingCodeToggle.addEventListener('click', function(){
+    if (!currentConfig) return;
+    floatingCodeOn = !floatingCodeOn;
+    floatingCodeToggle.textContent = 'Floating Code: ' + (floatingCodeOn ? 'ON' : 'OFF');
+    floatingCodeToggle.classList.toggle('active', floatingCodeOn);
+    if (!floatingCodeOn) {
+      floatingCode.classList.remove('show');
+      floatingCode.setAttribute('aria-hidden','true');
+    } else {
+      syncFloatingCode();
+    }
+  });
+
+  commentsToggle.addEventListener('click', function(){
+    if (!currentConfig) return;
+    commentsOn = !commentsOn;
+    svg.querySelectorAll('.comment').forEach(function(el){ el.classList.toggle('hidden',!commentsOn); });
+    commentsToggle.textContent = (currentConfig.meta.commentsLabel || 'Comments') + ': ' + (commentsOn ? 'ON' : 'OFF');
+    commentsToggle.classList.toggle('active',commentsOn);
+  });
+
+  chipsToggle.addEventListener('click', function(){
+    if (!currentConfig) return;
+    chipsOn = !chipsOn;
+    svg.querySelectorAll('.code-chip').forEach(function(el){ el.classList.toggle('hidden',!chipsOn); });
+    chipsToggle.textContent = (currentConfig.meta.chipsLabel || 'Code Chips') + ': ' + (chipsOn ? 'ON' : 'OFF');
+    chipsToggle.classList.toggle('active',chipsOn);
+  });
+
+  function sanitizeFilename(title) {
+    const base = String(title || 'uml_simulation')
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g,'')
+      .replace(/\s+/g,'_')
+      .replace(/_+/g,'_')
+      .replace(/^_+|_+$/g,'')
+      .slice(0,100) || 'uml_simulation';
+    return base.toLowerCase().endsWith('.html') ? base : base + '.html';
+  }
+
+  function serializeForEmbedding(cfg) {
+    // JSON is valid JavaScript and preserves every topic field safely.
+    return JSON.stringify(cfg, null, 2)
+      .replace(/<\/script/gi, '<\\/script')
+      .replace(/<!--/g, '<\\!--');
+  }
+
+  function saveCourseHtml() {
+    if (!currentConfig) return;
+
+    // Do not carry the pasted entry text/error state into the saved standalone file.
+    const oldTextareaValue = entryTextarea.value;
+    const oldStatusText = entryStatus.textContent;
+    const oldStatusClass = entryStatus.className;
+    entryTextarea.value = '';
+    setStatus('');
+    let source = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    entryTextarea.value = oldTextareaValue;
+    entryStatus.textContent = oldStatusText;
+    entryStatus.className = oldStatusClass;
+    const embedded = serializeForEmbedding(currentConfig);
+    const pattern = /const EMBEDDED_UML_SIMULATION\s*=\s*[\s\S]*?;\s*<\/script>\s*<!--\s*=+\s*SIMULATION ENTRY POINT END/i;
+    const replacement = 'const EMBEDDED_UML_SIMULATION = ' + embedded + ';\n<\/script>\n<!-- ==============================================================\n     SIMULATION ENTRY POINT END';
+    if (!pattern.test(source)) {
+      alert('Could not locate the embedded simulation entry slot.');
+      return;
+    }
+    source = source.replace(pattern, replacement);
+
+    const filename = sanitizeFilename(currentConfig.meta && currentConfig.meta.title);
+    const blob = new Blob([source], {type:'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+  }
+
+  /* ===== sticky participants ===== */
+  const STICKY_CARD_TOP = 42;
+  const STICKY_MASK_HEIGHT = 156;
+  function syncStickyParticipants(){
+    if (!currentConfig || !currentLayout || !currentCanvasHeight) return;
+    const svgRect = svg.getBoundingClientRect();
+    const innerRect = innerEl.getBoundingClientRect();
+    const scaleY = svgRect.height / currentCanvasHeight;
+    const originalTop = svgRect.top + currentLayout.participantTopY * scaleY;
+    const bottomTop = svgRect.top + currentBottomY * scaleY;
+    const show = originalTop <= STICKY_CARD_TOP && bottomTop > STICKY_MASK_HEIGHT;
+    stickyMask.classList.toggle('show',show);
+    stickyMask.setAttribute('aria-hidden',show ? 'false':'true');
+    stickyInner.style.transform = 'translateX('+innerRect.left+'px)';
+    reclampFloatingCode();
+  }
+
+  /* ===== floating draggable code ===== */
+  let floatingCodeDragged = false;
+  let dragActive = false;
+  let dragStartX = 0, dragStartY = 0, dragStartLeft = 0, dragStartTop = 0;
+  function currentFloatingMinTop(){ return stickyMask.classList.contains('show') ? STICKY_MASK_HEIGHT + 12 : 10; }
+  function clampFloatingCode(left,top){
+    const margin=10, minTop=currentFloatingMinTop(), rect=floatingCode.getBoundingClientRect();
+    const maxLeft=Math.max(margin,window.innerWidth-rect.width-margin);
+    const maxTop=Math.max(minTop,window.innerHeight-rect.height-margin);
+    return {left:Math.min(Math.max(left,margin),maxLeft),top:Math.min(Math.max(top,minTop),maxTop)};
+  }
+  function applyFloatingCodePosition(left,top){
+    const p=clampFloatingCode(left,top);
+    floatingCode.style.left=p.left+'px'; floatingCode.style.top=p.top+'px'; floatingCode.style.right='auto';
+  }
+  function reclampFloatingCode(){
+    if(!floatingCodeDragged)return;
+    const r=floatingCode.getBoundingClientRect(); applyFloatingCodePosition(r.left,r.top);
+  }
+  function syncFloatingCode(){
+    if (!currentConfig || !floatingCodeOn) {
+      floatingCode.classList.remove('show');
+      floatingCode.setAttribute('aria-hidden','true');
+      return;
+    }
+
+    // Floating Code ON means ALWAYS visible, regardless of page scroll position.
+    floatingCode.classList.add('show');
+    floatingCode.setAttribute('aria-hidden','false');
+    reclampFloatingCode();
+  }
+  floatingCodeMinimize.addEventListener('click',function(){
+    const minimized=floatingCode.classList.toggle('minimized');
+    floatingCodeMinimize.textContent=minimized?'+':'−';
+    floatingCodeMinimize.title=minimized?'Expand code':'Minimize code';
+    requestAnimationFrame(reclampFloatingCode);
+  });
+  floatingCodeHead.addEventListener('pointerdown',function(event){
+    if(event.target.closest('button'))return;
+    const r=floatingCode.getBoundingClientRect();
+    dragActive=true; floatingCodeDragged=true; dragStartX=event.clientX; dragStartY=event.clientY; dragStartLeft=r.left; dragStartTop=r.top;
+    floatingCode.classList.add('dragging'); floatingCodeHead.setPointerCapture(event.pointerId); event.preventDefault();
+  });
+  floatingCodeHead.addEventListener('pointermove',function(event){
+    if(!dragActive)return;
+    applyFloatingCodePosition(dragStartLeft+(event.clientX-dragStartX),dragStartTop+(event.clientY-dragStartY));
+  });
+  function endDrag(event){
+    if(!dragActive)return; dragActive=false; floatingCode.classList.remove('dragging');
+    try{floatingCodeHead.releasePointerCapture(event.pointerId);}catch(_){ }
+  }
+  floatingCodeHead.addEventListener('pointerup',endDrag);
+  floatingCodeHead.addEventListener('pointercancel',endDrag);
+
+  window.addEventListener('scroll',syncStickyParticipants,{passive:true});
+  window.addEventListener('scroll',syncFloatingCode,{passive:true});
+  window.addEventListener('resize',syncStickyParticipants);
+  window.addEventListener('resize',syncFloatingCode);
+  window.addEventListener('resize',reclampFloatingCode);
+  frameEl.addEventListener('scroll',syncStickyParticipants,{passive:true});
+
+  // Saved standalone HTML files start immediately. Blank boilerplate opens the loader.
+  if (typeof EMBEDDED_UML_SIMULATION !== 'undefined' && EMBEDDED_UML_SIMULATION) {
+    try {
+      renderSimulation(EMBEDDED_UML_SIMULATION);
+    } catch (error) {
+      showSetup();
+      setStatus('Embedded simulation is invalid: ' + error.message, 'error');
+    }
+  }
+  else {
+    showSetup();
+  }
+}());
+</script>
+</body>
+</html>

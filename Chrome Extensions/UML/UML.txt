@@ -1,0 +1,57 @@
+{
+  meta: {
+    title: "Random Forest Breast Cancer Classification — UML Sequence Diagram",
+    language: "python",
+    codeLabel: "Python Code",
+    commentsLabel: "Telugu Comments",
+    chipsLabel: "Code Chips",
+    hint: "Full code gets syntax colors. Comments and code chips can be hidden independently."
+  },
+
+  code: `import numpy as np
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+
+data = load_breast_cancer()
+X = pd.DataFrame(data.data, columns=data.feature_names)
+y = pd.Series(data.target, name='target')
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
+y_pred = model.predict(X_test)
+accuracy = accuracy_score(y_test, y_pred)`,
+
+  participants: [
+    { id: "script",  top: "Python\nScript",          bottom: "Python Script" },
+    { id: "dataset", top: "Breast Cancer\nDataset", bottom: "Dataset Loaded" },
+    { id: "pandas",  top: "Pandas\nX / y",          bottom: "X / y Ready" },
+    { id: "split",   top: "Train / Test\nSplit",    bottom: "Split Ready" },
+    { id: "model",   top: "Random Forest\nModel",   bottom: "Model Trained" },
+    { id: "metrics", top: "Metrics /\nOutput",      bottom: "Metrics Printed" }
+  ],
+
+  flow: [
+    { type:"self", at:"script", message:"Import required libraries", comment:"Data handling, model training mariyu metrics functions program ki available avutayi.", chip:"imports: numpy, pandas, sklearn..." },
+    { type:"message", from:"script", to:"dataset", message:"load_breast_cancer()", comment:"Built-in Breast Cancer Wisconsin dataset load avutundi.", chip:"data = load_breast_cancer()", return:"dataset object returned" },
+    { type:"message", from:"script", to:"pandas", message:"Create feature DataFrame X", comment:"Input measurements DataFrame ga marutayi.", chip:"X = pd.DataFrame(data.data, columns=data.feature_names)" },
+    { type:"message", from:"script", to:"pandas", message:"Create target Series y", comment:"Correct class labels y Series lo ready avutayi.", chip:"y = pd.Series(data.target, name='target')" },
+
+    { type:"section", title:"Train / Test Preparation" },
+    { type:"message", from:"script", to:"split", message:"Split data into training and testing sets", comment:"80% training mariyu 20% testing ga data divide avutundi.", chip:["X_train, X_test, y_train, y_test = train_test_split(", "X, y, test_size=0.2, random_state=42, stratify=y)"], return:"X_train, X_test, y_train, y_test ready" },
+
+    { type:"section", title:"Model Creation and Training" },
+    { type:"message", from:"script", to:"model", message:"Create Random Forest classifier", comment:"100 decision trees tho Random Forest model create avutundi.", chip:"model = RandomForestClassifier(n_estimators=100, random_state=42)" },
+    { type:"message", from:"script", to:"model", message:"Train model", comment:"Training data use chesi model patterns nerchukuntundi.", chip:"model.fit(X_train, y_train)", return:"trained model ready" },
+
+    { type:"section", title:"Prediction and Evaluation" },
+    { type:"message", from:"script", to:"model", message:"Predict test-set classes", comment:"Unseen X_test rows ki predicted labels generate chestundi.", chip:"y_pred = model.predict(X_test)", return:"y_pred returned" },
+    { type:"message", from:"script", to:"metrics", message:"Calculate accuracy", comment:"Actual labels tho predictions compare chestundi.", chip:"accuracy = accuracy_score(y_test, y_pred)" }
+  ]
+}
